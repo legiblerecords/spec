@@ -2,7 +2,7 @@
 
 Status: draft.
 
-A **feed** is how a publisher offers records to a reader that polls for them: a set of named **streams**, each with exactly one current [bundle](records.md#bundles). A stream changes when its bundle is replaced. A stream's bundle holds every current record of the stream's `record_types` and lists them in its manifest's `complete`, so a record of one of them that is no longer in the new bundle was removed at the source ([records.md § Describing a delivery](records.md#describing-a-delivery)). A stream that only grows, such as policy acknowledgments, is still current state: its bundle holds all of them. A report is a stream of its own, published once and normally never replaced; withdrawing it removes the stream.
+A **feed** is how a publisher offers records to a reader that polls for them: a set of named **streams**, each with exactly one current [bundle](records.md#bundles). A stream changes when its bundle is replaced. A stream's bundle holds every current record the publisher puts in that stream, and lists the stream's `record_types` in its manifest's `complete`, so a record a reader took from the stream that is no longer in its new bundle was removed at the source. Removal is judged per stream ([records.md § Describing a delivery](records.md#describing-a-delivery)): several streams may carry the same type, each with its own records, and one stream's bundle says nothing about another's. A stream that only grows, such as policy acknowledgments, is still current state: its bundle holds all of them. A report is a stream of its own, published once and normally never replaced; withdrawing it removes the stream.
 
 A feed has one audience and one credential. A bucket feed and an HTTP feed are the same files: an HTTP service may generate them on request, but what it serves is what a bucket would hold. A reader learns how to reach and trust a feed from a [connection file](#connection-files).
 
@@ -47,7 +47,7 @@ The feed index is a record of type [`org.legiblerecords.feed`](../schemas/org.le
 - `id` is `<publisher>/<slug>`, a [`common.feedId`](../schemas/org.legiblerecords.common/v1.yaml): a [publisher](records.md#publication-fields), `/`, and a `common.slug`. It is stable for the feed's life, and it is what a signed bundle's `feed.id` must match. `publisher` is the domain `id` starts with.
 - `audience` is for people: who the feed is for. It isn't enforced; the credential is.
 - `updated_at` is when the publisher wrote this index. A reader refuses one more than 24 hours after its own clock (`bad_feed`).
-- A stream's `id` is a slug, unique in the feed. `record_types` lists the `$type`s the stream carries, so a reader can decide where it goes before fetching it.
+- A stream's `id` is a slug, unique in the feed. `record_types` lists the `$type`s the stream carries, so a reader can decide where it goes before fetching it. Several streams may list the same type, such as alerts from two scanners in streams of their own.
 - `bundle` is the bundle's path from the feed's base, `bundles/<sha256>.zip`, or `.zip.age` for an encrypted feed. `sha256` is of the file as stored (the ciphertext, for an encrypted feed), so a reader can check the download before opening it.
 - `published_at` is the bundle's, and must be the same instant as its manifest's `published_at` (`bad_bundle`).
 
