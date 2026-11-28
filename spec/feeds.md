@@ -2,7 +2,7 @@
 
 Status: draft.
 
-A **feed** is how a publisher offers records to a reader that polls for them: a set of named **streams**, each with exactly one current [bundle](records.md#bundles). A stream changes when its bundle is replaced, and a record that is no longer in the new bundle was removed at the source. A stream that only grows, such as policy acknowledgments, is still current state: its bundle holds all of them. A report is a stream of its own, published once and normally never replaced; withdrawing it removes the stream.
+A **feed** is how a publisher offers records to a reader that polls for them: a set of named **streams**, each with exactly one current [bundle](records.md#bundles). A stream changes when its bundle is replaced. A stream's bundle holds every current record of the stream's `record_types` and lists them in its manifest's `complete`, so a record of one of them that is no longer in the new bundle was removed at the source ([records.md § Describing a delivery](records.md#describing-a-delivery)). A stream that only grows, such as policy acknowledgments, is still current state: its bundle holds all of them. A report is a stream of its own, published once and normally never replaced; withdrawing it removes the stream.
 
 A feed has one audience and one credential. A bucket feed and an HTTP feed are the same files: an HTTP service may generate them on request, but what it serves is what a bucket would hold. A reader learns how to reach and trust a feed from a [connection file](#connection-files).
 
@@ -59,7 +59,7 @@ The feed index is a record of type [`org.legiblerecords.feed`](../schemas/org.le
 2. Write `feed.json`, and `feed.sig`, pointing at it, with `updated_at` and the stream's `published_at` later than before. A bundle in a feed has `published_at` and `feed` in its manifest ([§ Publication fields](records.md#publication-fields)).
 3. Delete a bundle that no stream points at only after a grace period of at least one hour, so a reader partway through a poll still finds it.
 
-A publisher that removes a record at its source republishes the stream without it. A publisher that withdraws a stream removes it from `feed.json`. Neither can recall copies readers already took; that is what a reader's redaction is for.
+A publisher that removes a record at its source republishes the stream without it. A stream with no records left is republished as a bundle with none, its `record_types` still in `complete`, and stays in `feed.json`: that is how a reader learns they were all removed. A publisher that withdraws a stream removes it from `feed.json`, and a reader forgets a withdrawn stream rather than removing its records (step 9 of [§ Reading a feed](#reading-a-feed)), so withdrawing isn't a way to empty one. Neither can recall copies readers already took; that is what a reader's redaction is for.
 
 ## Trust
 
