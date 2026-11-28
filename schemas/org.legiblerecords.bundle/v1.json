@@ -42,7 +42,7 @@
       "type": "object"
     },
     "complete": {
-      "description": "The types this bundle holds every record of, whatever their version. A record of one of these types that a reader holds and the bundle lacks was removed at the source. A type not listed may be partial.",
+      "description": "The types this bundle holds every record of from its source, whatever their version. The source is the feed's stream for a bundle with feed, and otherwise the bundle's publisher. A record of one of these types that a reader holds from that source and the bundle lacks was removed at the source. A type not listed may be partial.",
       "items": {
         "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
         "type": "string"

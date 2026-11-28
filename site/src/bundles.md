@@ -53,7 +53,7 @@ A bundle sent on its own, outside a feed, can say what a reader can't work out b
 - `prepared_by`: who prepared it, as a person match, so the reader knows whom to ask.
 - `note`: what the bundle is and why, in Markdown.
 - `record_notes`: a note on one record, by `type` and `key`, such as why it changed or was removed.
-- `complete`: the `$type`s it holds every record of. A record of one of them that the reader holds and the bundle lacks was removed; for any other type, a missing record may just have been left out.
+- `complete`: the `$type`s it holds every record of from its source: the stream, for a bundle in a feed; otherwise its publisher. A record of one of them that the reader holds from that source and the bundle lacks was removed; for any other type, a missing record may just have been left out.
 - `based_on`: the bundle the publisher started from, by the SHA-256 of its `manifest.json`, so that changes the reader made since then aren't read as the publisher undoing them.
 
 ```json

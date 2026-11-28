@@ -179,15 +179,17 @@ A bundle handed over on its own, outside a feed, such as a client's systems sent
 | `prepared_by` | `common.personMatch`: who prepared the bundle, for a reader to match against the people it holds and ask. |
 | `note` | Markdown: what the bundle is and why it was made, such as "Data classification added to payroll and CRM after our Q4 review." |
 | `record_notes` | a list of `{ type, key, note }`: a note on one record, by its `$type` and `id`. The record need not be in the bundle, so that a note can explain a removal. These are not references, and are never resolved. |
-| `complete` | a list of `$type`s that the bundle holds every record of, whatever their version. |
+| `complete` | a list of `$type`s that the bundle holds every record of from its source (§ Comparing, below), whatever their version. |
 | `based_on` | `{ manifest_sha256, published_at? }`: the bundle the publisher started from, by the SHA-256 of its `manifest.json` as stored, such as one the reader sent it. `published_at` is that bundle's, for people to read. |
 
-**Comparing.** A reader that compares a bundle with the records it holds sorts each record of a type the bundle carries, keyed by `$type` and `id`, as:
+**Comparing.** A reader compares a bundle with the records it holds **from the same source**: for a bundle published in a feed (its manifest has `feed`), the records it took from that feed's stream; for any other bundle, the records it holds from the bundle's publisher. Several streams, or several publishers, may carry the same type, and each is compared only with its own records, so a bundle from one never removes another's. Below, *held* means held from the same source.
+
+The reader sorts each record of a type the bundle carries, keyed by `$type` and `id`, as:
 
 - **new**: in the bundle, and not held;
 - **changed**: in the bundle with a content hash other than the held record's;
 - **unchanged**: in the bundle with the held record's content hash;
-- **removed**: held, missing from the bundle, and of a type `complete` lists. A missing record of a type it doesn't list says nothing: the bundle may be partial. A type in `complete` with no record in the bundle means the publisher has none left.
+- **removed**: held, missing from the bundle, and of a type `complete` lists. A missing record of a type it doesn't list says nothing: the bundle may be partial. A type in `complete` with no record in the bundle means the source has none left.
 
 When the bundle has `based_on` and the reader holds that bundle's records, or their content hashes, it refines this, so that changes made on its own side since then aren't read as the publisher undoing them:
 
