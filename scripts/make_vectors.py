@@ -488,9 +488,9 @@ def bundle_cases():
     cases = []
 
     def add(name, trust, expect, expected_publisher="acme.example", signer=None, mutate=None,
-            files=None, published_at=BUNDLE_PUBLISHED_AT, now=None, repeated=(), entries=None):
-        files = dict(files or bundle_files())
-        manifest = bundle_manifest(files, published_at, entries)
+            files=None, published_at=BUNDLE_PUBLISHED_AT, now=None, repeated=(), entries=None, **extra):
+        files = dict(bundle_files() if files is None else files)
+        manifest = bundle_manifest(files, published_at, entries, **extra)
         sig = signature_file(signer, sign(signer, "manifest", manifest)) if signer else None
         entries = dict(files)
         entries["manifest.json"] = mutate(manifest) if mutate else manifest
@@ -587,6 +587,9 @@ def bundle_cases():
         return dict(bundle_files(), **{path: data}, **more)
 
     add("record-set-valid", trust(), unverified, expected_publisher=None, files=with_set(sorted_set))
+    # A stream with nothing left (feeds.md § Publishing): no files at all, its type still in
+    # `complete`. A valid bundle, so a reader can learn every alert was removed.
+    add("empty-complete", trust(active), verified, signer=K2026[0], files={}, complete=["example.alert"])
     add("record-set-signed", trust(active), verified, signer=K2026[0], files=with_set(sorted_set))
     # v2 alerts in the set, a v1 alert under another key in a per-record file.
     add("record-set-mixed-versions", trust(), unverified, expected_publisher=None,

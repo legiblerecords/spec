@@ -3,7 +3,7 @@ title: Feeds
 lede: A feed is how a publisher offers records to a reader that polls for them.
 ---
 
-A feed is a set of named **streams**, each with exactly one current bundle. A stream changes when its bundle is replaced. A record that is no longer in the new bundle was removed at the source. A report is a stream of its own, published once.
+A feed is a set of named **streams**, each with exactly one current bundle. A stream changes when its bundle is replaced. A stream's bundle holds every current record of the stream's types and lists them in its manifest's `complete` ([Bundles § Describing a delivery](/bundles/#describing-a-delivery)), so a record of one of them that is no longer in the new bundle was removed at the source. A report is a stream of its own, published once.
 
 A feed has one audience and one credential. It can be served over HTTPS or kept in an S3-compatible bucket: the files are the same.
 
@@ -46,6 +46,8 @@ A publisher that serves a key set or signs its bundles must sign its feed, so a 
 1. Write the new bundle to `bundles/<sha256>.zip`. Paths are named by content, so this never overwrites anything.
 2. Write `feed.json` and `feed.sig` pointing at it, with later `updated_at` and `published_at` than before.
 3. Delete bundles no stream points at only after at least an hour, so a reader partway through a poll still finds them.
+
+To remove a record, republish its stream without it. When a stream has nothing left, publish a bundle with no records, its types still in `complete`, and keep the stream in `feed.json`. Don't withdraw it: a reader forgets a withdrawn stream rather than removing what it holds.
 
 ```sh
 legible feed publish ./site/track --feed acme.example/track --audience "Monorail, for Track" \

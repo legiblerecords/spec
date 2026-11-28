@@ -1,0 +1,13 @@
+{
+  "$type": "org.legiblerecords.bundle",
+  "complete": [
+    "example.alert"
+  ],
+  "feed": {
+    "id": "acme.example/track",
+    "stream": "alerts"
+  },
+  "files": [],
+  "published_at": "2026-11-24T10:00:00Z",
+  "version": 1
+}
