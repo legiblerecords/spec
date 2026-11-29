@@ -13,7 +13,7 @@ A type identifier is a domain its author controls, reversed, followed by the typ
 - A published identifier never changes. A breaking change is a new major version. A change in meaning is a new type.
 - The schema is at the `$id` its author publishes, conventionally `https://<domain>/schemas/<type>/v<major>.json`.
 
-Definitions every type shares, such as `date`, `slug` and `refString`, are under `org.legiblerecords.common`, at `https://legiblerecords.org/schemas/`.
+Definitions every type shares, such as `date`, `slug` and `refString`, are under `org.legiblerecords.common`, at `https://legiblerecords.org/schemas/`. [Schemas](/schemas/) shows them, with the spec's own types.
 
 ## References
 

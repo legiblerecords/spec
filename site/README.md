@@ -17,6 +17,7 @@ It is built with [Eleventy](https://www.11ty.dev): Markdown pages, one layout, a
 | `src/icons/` | The favicon, `{ }` in Atkinson Hyperlegible Mono Bold, and the 180 px home-screen icon; both served at the site's root |
 | `eleventy.config.js` | Eleventy's settings |
 | `src/_data/spec.js` | Builds a page under `/spec/` from each file in `../spec/` |
+| `src/_data/specSchemas.js` | Builds the Schemas page, `/schemas/`, from `../schemas/` |
 | `scripts/check-links.mjs` | Checks that every page and `#section` a link names exists, and that every schema in `../schemas/` is served at its `$id` |
 
 ## Working on it
@@ -33,7 +34,7 @@ The guides summarize the spec and the [tools](https://github.com/legiblerecords/
 
 The pages under `/spec/` are the files in `spec/`, built as they are: only their links change, so they work on this site. Links between spec files point at their pages here, and links to `schemas/`, `vectors/` and `fixtures/` point at GitHub. The other pages are guides to using Legible Records. Where a rule is normative, a guide links to the spec section that states it, rather than restating it, so the two can't drift apart.
 
-The site also serves each `schemas/<type>/v<n>.json` at `/schemas/<type>/v<n>.json`, the URL its `$id` names, byte for byte, and the schemas' licence, `schemas/LICENSE`, at `/schemas/LICENSE`.
+The site also serves each `schemas/<type>/v<n>.json` at `/schemas/<type>/v<n>.json`, the URL its `$id` names, byte for byte, and the schemas' licence, `schemas/LICENSE`, at `/schemas/LICENSE`. The Schemas page, at `/schemas/`, shows each one's fields, definitions and examples, read from the same files. A new schema needs a line in `src/_data/specSchemas.js`; the build stops and says so until it has one.
 
 A new spec file needs a line in `src/_data/spec.js` and in `src/_data/nav.js`; the build stops and says so until it has them. `npm run check` (or `mise run check`) builds the site and fails on any link to a page or `#section` that doesn't exist, and on any schema that isn't served at its `$id`. CI runs it on every pull request that touches `site/`, `spec/` or `schemas/`, so renaming a spec section that a guide links to fails there.
 

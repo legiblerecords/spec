@@ -35,6 +35,7 @@ export default [
   {
     heading: "Reference",
     pages: [
+      { title: "Schemas", url: "/schemas/" },
       { title: "CLI", url: "/cli/" },
       { title: "Outcome codes", url: "/outcomes/" },
     ],
