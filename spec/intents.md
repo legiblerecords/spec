@@ -15,7 +15,7 @@ A publisher whose records are current state (a feed's streams, an app's store) c
 | `label` | The action's name for people, such as "Roster saved". |
 | `actor` | Who took the action: `person` (a [person match](records.md#pointing-at-records-elsewhere)), `agent` (a tool or AI agent that acted, alone or for the person), or both, and the `role` the producer gave them. The producer says who acted; nothing in the action's own data can. |
 | `at` | When the action was applied. |
-| `ops` | The records it put or removed, in the order it applied them (§ Ops). |
+| `ops` | The records it put, removed or redacted, in the order it applied them (§ Ops). |
 | `group` | Shared by intents that make up one larger action the producer couldn't apply at once. |
 | `log` | Its place in the producer's log, when the producer keeps one (§ The log). |
 | `sig` | The producer's signature (§ Signing). |
@@ -24,12 +24,21 @@ An action is applied whole or not at all, so one intent's ops all happened. Inte
 
 ### Ops
 
-Each op is `put` (the record was written, creating or replacing it) or `remove` (it was deleted), and names the record with an [external reference](records.md#pointing-at-records-elsewhere): its `type`, its `key`, and on a put, `sha256`, the [content hash](records.md#content-lines) of what was written.
+Each op is `put` (the record was written, creating or replacing it), `remove` (it was deleted) or `redact` (the contents of some of its versions were erased: § Redaction), and names the record with an [external reference](records.md#pointing-at-records-elsewhere): its `type`, its `key`, and on a put, `sha256`, the [content hash](records.md#content-lines) of what was written.
 
-- `previous` is the content hash of the record the op replaced or removed. A put without it created the record.
+- `previous` is the content hash of the record the op replaced or removed. A put without it created the record. A redact has none.
 - `body` is an attachment holding the record as written, when the intent travels with its records' contents (as in an export). The attachment's bytes are the record's canonical line ([records.md § Record sets](records.md#record-sets)) followed by `\n`. Only a put has one.
 - A reader that has a body parses it, computes its content hash and compares it with the op's `sha256`. A mismatch is `bad_intent_body`.
 - A body can be left out of a copy that keeps the intent, for instance because the record was redacted. The op's hash still says exactly what was written, and the intent's signature still verifies, since it covers the op without the body (§ Signing).
+
+### Redaction
+
+A `redact` op says that the contents of some versions of a record were erased, because they should never have been kept: personal data, a secret, a legal order. It names the record, the content hashes of the versions erased (`hashes`, at least one) and a `reason` from an open list (`personal_data`, `secret`, `legal`, `other`). It never holds a body, and nothing in it is the erased content, so the intent that carries it can be kept and passed on.
+
+- A redact says nothing about whether the record still exists. A producer that also deletes it puts a `remove` op in the same intent; one that erases only earlier versions doesn't.
+- A reader that holds the bodies of those versions deletes them, from its own copies and from what it passes on, and keeps the hashes: the intents that wrote those versions still verify, since their signatures leave bodies out. It shows each such version as redacted, with the reason, and never fetches its contents again.
+- A reader that never held those versions keeps the redact as it keeps any intent, so that it can tell whoever it passes intents to.
+- The hashes can be matched by guessing, for a record with few possible contents. A redact keeps them anyway: without them a reader can't tell which of its copies to erase.
 
 ## Signing
 

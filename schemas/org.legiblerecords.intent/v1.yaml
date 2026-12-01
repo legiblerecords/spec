@@ -23,12 +23,21 @@ fields:
     description: The records the action put or removed, in the order it applied them. At least one.
     items:
       fields:
-        op: enum(put, remove) -- put writes the record, creating or replacing it; remove deletes it.
-        record: common.externalRef -- The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove, it has none.
-        previous?: common.sha256 -- The content hash of the record this replaced or removed. Absent when a put created it.
+        op: enum(put, remove, redact) -- put writes the record, creating or replacing it; remove deletes it; redact erases the contents of earlier versions of it.
+        record: common.externalRef -- The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove or a redact, it has none.
+        previous?: common.sha256 -- The content hash of the record this replaced or removed. Absent when a put created it, and on a redact.
         body?: common.attachment -- The record as written - its canonical line - when the intent travels with its records' contents, as in an export.
+        hashes?:
+          description: On a redact, the content hashes of the versions whose contents were erased. At least one.
+          items: common.sha256
+        reason?: known(personal_data, secret, legal, other) -- On a redact, why the contents were erased.
       rules:
         - requires(body, op = put)
+        - requires(previous, op in (put, remove))
+        - requires(op = redact, hashes)
+        - requires(op = redact, reason)
+        - requires(hashes, op = redact)
+        - requires(reason, op = redact)
     json:
       minItems: 1
   group?: string -- Shared by intents that make up one larger action the producer couldn't apply at once.

@@ -146,6 +146,109 @@
               ]
             },
             "x-rule": "requires(body, op = put)"
+          },
+          {
+            "if": {
+              "required": [
+                "previous"
+              ]
+            },
+            "then": {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "put",
+                    "remove"
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "x-rule": "requires(previous, op in (put, remove))"
+          },
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "redact"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "then": {
+              "properties": {
+                "hashes": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "hashes"
+              ]
+            },
+            "x-rule": "requires(op = redact, hashes)"
+          },
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "redact"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "then": {
+              "required": [
+                "reason"
+              ]
+            },
+            "x-rule": "requires(op = redact, reason)"
+          },
+          {
+            "if": {
+              "properties": {
+                "hashes": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "hashes"
+              ]
+            },
+            "then": {
+              "properties": {
+                "op": {
+                  "const": "redact"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "x-rule": "requires(hashes, op = redact)"
+          },
+          {
+            "if": {
+              "required": [
+                "reason"
+              ]
+            },
+            "then": {
+              "properties": {
+                "op": {
+                  "const": "redact"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "x-rule": "requires(reason, op = redact)"
           }
         ],
         "properties": {
@@ -153,21 +256,39 @@
             "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment",
             "description": "The record as written - its canonical line - when the intent travels with its records' contents, as in an export."
           },
+          "hashes": {
+            "description": "On a redact, the content hashes of the versions whose contents were erased. At least one.",
+            "items": {
+              "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256"
+            },
+            "type": "array"
+          },
           "op": {
-            "description": "put writes the record, creating or replacing it; remove deletes it.",
+            "description": "put writes the record, creating or replacing it; remove deletes it; redact erases the contents of earlier versions of it.",
             "enum": [
               "put",
-              "remove"
+              "remove",
+              "redact"
             ],
             "type": "string"
           },
           "previous": {
             "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256",
-            "description": "The content hash of the record this replaced or removed. Absent when a put created it."
+            "description": "The content hash of the record this replaced or removed. Absent when a put created it, and on a redact."
+          },
+          "reason": {
+            "description": "On a redact, why the contents were erased.",
+            "examples": [
+              "personal_data",
+              "secret",
+              "legal",
+              "other"
+            ],
+            "type": "string"
           },
           "record": {
             "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
-            "description": "The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove, it has none."
+            "description": "The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove or a redact, it has none."
           }
         },
         "required": [
