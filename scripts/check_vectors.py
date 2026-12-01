@@ -21,7 +21,12 @@ mistake in them is caught before an implementation is tested against it.
   feed (the served key set, revocation, the index, each stream), gives its expected key
   set, index and stream outcomes, and the reader state it expects after the poll; its
   connection and reader state are well formed;
-- every outcome code a vector expects is in the table in spec/feeds.md § Outcomes;
+- every intent case, re-checked here: each intent validates against its schema; its signed
+  line (spec/intents.md § Signing), rebuilt here, is the one given, and its signature gives
+  the expected outcome; each body gives valid or bad_intent_body by its content hash; each
+  log, followed from the held intents as § The log says, gives the expected outcomes;
+- every outcome code a vector expects is in the tables in spec/feeds.md § Outcomes and
+  spec/intents.md § Outcomes;
 - every signature case verifies, or fails with its expected code.
 
 Nothing here is imported from make_vectors.py. LEGIBLE_VECTORS_MUTATION turns a check off,
@@ -60,19 +65,21 @@ SIGNATURE_CONTEXTS = {
     "manifest": b"legible-records/v1 manifest\n",
     "feed": b"legible-records/v1 feed\n",
     "keys": b"legible-records/v1 keys\n",
+    "intent": b"legible-records/v1 intent\n",
 }
 B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 # LEGIBLE_VECTORS_MUTATION=<name>[,<name>…] turns a check off, so that scripts/check_mutations.py
 # can show the vectors catch its absence: feed-sig-verify, manifest-sig-verify, zip-names,
-# future-skew, served-key-set, revocation-clears, forget-unaccepted, revocation-drops-floors.
+# future-skew, served-key-set, revocation-clears, forget-unaccepted, revocation-drops-floors,
+# intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev.
 MUTATIONS = set(filter(None, os.environ.get("LEGIBLE_VECTORS_MUTATION", "").split(",")))
 OPTIONS = {"base", "common", "location"}
 
 
-def outcome_codes():
-    """The codes in the table under "## Outcomes" in spec/feeds.md, or None if it has none."""
+def outcome_codes(name="feeds.md"):
+    """The codes in the table under "## Outcomes" in spec/<name>, or None if it has none."""
     try:
-        text = (ROOT / "spec" / "feeds.md").read_text()
+        text = (ROOT / "spec" / name).read_text()
     except OSError:
         return None
     match = re.search(r"^## Outcomes\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
@@ -1147,6 +1154,130 @@ def check_feeds(directory, problems, codes):
     return len(cases)
 
 
+def intent_signed_line(intent):
+    """spec/intents.md § Signing: the canonical line without sig and without every op's body,
+    and without the final newline."""
+    keep = {k: v for k, v in intent.items() if k != "sig"}
+    if "intent-line-drops-provenance" in MUTATIONS:
+        keep = {k: v for k, v in keep.items() if k not in ("produced_by", "source")}
+    if "intent-line-keeps-body" not in MUTATIONS:
+        keep["ops"] = [{k: v for k, v in op.items() if k != "body"} for op in intent["ops"]]
+    return canonical(keep).encode("utf-8")
+
+
+def intent_hash(intent):
+    """An intent's content hash, which log.prev names (records.md § Content lines)."""
+    return hashlib.sha256(canonical(without_provenance(intent)).encode("utf-8")).hexdigest()
+
+
+def body_outcome(op, body):
+    """intents.md § Ops: valid when the body is a record whose content hash is the op's."""
+    if content_refusal(body.decode("utf-8", "replace")) is not None:
+        return "bad_intent_body"
+    try:
+        record = json.loads(body)
+    except ValueError:
+        return "bad_intent_body"
+    if "intent-body-hash" in MUTATIONS:
+        return "valid"
+    digest = hashlib.sha256(canonical(without_provenance(record)).encode("utf-8")).hexdigest()
+    return "valid" if digest == op["record"].get("sha256") else "bad_intent_body"
+
+
+def follow_log(held, incoming):
+    """intents.md § The log: the outcome for each incoming intent, from a reader holding held."""
+    accepted = list(held)
+    outcomes = []
+    for intent in incoming:
+        log = intent["log"]
+        if not accepted:
+            accepted.append(intent)
+            outcomes.append({"outcome": "accepted"})
+            continue
+        last = accepted[-1]["log"]
+        if log.get("generation") != last.get("generation"):
+            point = next((i for i, h in enumerate(accepted) if intent_hash(h) == log.get("prev")), None)
+            if point is None:
+                outcomes.append({"outcome": "log_rewrite"})
+                continue
+            lost = [h["log"]["seq"] for h in accepted[point + 1:]]
+            accepted = accepted[:point + 1] + [intent]
+            outcomes.append({"outcome": "accepted", "lost": lost} if lost else {"outcome": "accepted"})
+            continue
+        if log["seq"] <= last["seq"]:
+            outcomes.append({"outcome": "log_rewrite"})
+        elif log["seq"] > last["seq"] + 1:
+            accepted.append(intent)
+            outcomes.append({"outcome": "log_gap", "missing": list(range(last["seq"] + 1, log["seq"]))})
+        elif "intent-log-prev" not in MUTATIONS and log.get("prev") != intent_hash(accepted[-1]):
+            outcomes.append({"outcome": "log_rewrite"})
+        else:
+            accepted.append(intent)
+            outcomes.append({"outcome": "accepted"})
+    return outcomes
+
+
+def check_intents(path, problems, codes):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    validator = Draft202012Validator(
+        json.loads((ROOT / "schemas" / "org.legiblerecords.intent" / "v1.json").read_text()),
+        registry=load_registry(), format_checker=FormatChecker())
+    count = 0
+    names = set()
+
+    def named(kind, i, case):
+        where = f"{path.name} {kind} {i} ({case.get('name')})"
+        if not case.get("name") or (kind, case.get("name")) in names:
+            problems.append(f"{where}: missing or duplicate name")
+        names.add((kind, case.get("name")))
+        return where
+
+    def valid_intent(where, intent):
+        for error in validator.iter_errors(intent):
+            problems.append(f"{where}: the intent doesn't validate: {error.message}")
+
+    for i, case in enumerate(data.get("signatures", [])):
+        count += 1
+        where = named("signatures", i, case)
+        intent = case["intent"]
+        valid_intent(where, intent)
+        line = intent_signed_line(intent)
+        if line.decode("utf-8") != case["signed_line"]:
+            problems.append(f"{where}: signed line differs from the re-check")
+        expect = case["expect"]
+        if expect != "valid" and expect not in codes:
+            problems.append(f"{where}: unknown expectation {expect!r}")
+        got = verify_signature({"signature_file": intent.get("sig", {}), "public_key": case["public_key"],
+                                "context": "intent", "message_b64": base64.urlsafe_b64encode(line).decode()})
+        if got != expect:
+            problems.append(f"{where}: expected {expect}, the re-check gives {got}")
+    for i, case in enumerate(data.get("bodies", [])):
+        count += 1
+        where = named("bodies", i, case)
+        text = case["body_b64"]
+        body = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        expect = case["expect"]
+        if expect != "valid" and expect not in codes:
+            problems.append(f"{where}: unknown expectation {expect!r}")
+        got = body_outcome(case["op"], body)
+        if got != expect:
+            problems.append(f"{where}: expected {expect}, the re-check gives {got}")
+    for i, case in enumerate(data.get("logs", [])):
+        count += 1
+        where = named("logs", i, case)
+        for intent in case["held"] + case["incoming"]:
+            valid_intent(where, intent)
+        for outcome in case["expect"]:
+            if outcome["outcome"] != "accepted" and outcome["outcome"] not in codes:
+                problems.append(f"{where}: unknown outcome {outcome['outcome']!r}")
+        got = follow_log(case["held"], case["incoming"])
+        if got != case["expect"]:
+            problems.append(f"{where}: expected {case['expect']}, the re-check gives {got}")
+    if count < 20:
+        problems.append(f"{path.name}: expected at least 20 cases")
+    return count
+
+
 def main():
     problems = []
     count = 0
@@ -1154,12 +1285,17 @@ def main():
     if codes is None:
         problems.append("spec/feeds.md has no table under '## Outcomes'")
         codes = set()
+    intent_codes = outcome_codes("intents.md")
+    if intent_codes is None:
+        problems.append("spec/intents.md has no table under '## Outcomes'")
+        intent_codes = set()
     for path in sorted(ROOT.glob("vectors/schema-language*.json")):
         count += check_schema_language(path, problems)
     count += check_restricted_yaml(ROOT / "vectors" / "restricted-yaml.json", problems)
     count += check_rules(ROOT / "vectors" / "rules.json", problems)
     count += check_signatures(ROOT / "vectors" / "signatures.json", problems, codes)
     count += check_content_lines(ROOT / "vectors" / "content-lines.json", problems)
+    count += check_intents(ROOT / "vectors" / "intents.json", problems, codes | intent_codes)
     count += check_key_sets(ROOT / "vectors" / "key-sets", problems, codes)
     count += check_bundles(ROOT / "vectors" / "bundles", problems, codes)
     count += check_feeds(ROOT / "vectors" / "feeds", problems, codes)

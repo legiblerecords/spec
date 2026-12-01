@@ -44,6 +44,7 @@ CONTEXTS = {
     "manifest": b"legible-records/v1 manifest\n",
     "feed": b"legible-records/v1 feed\n",
     "keys": b"legible-records/v1 keys\n",
+    "intent": b"legible-records/v1 intent\n",
 }
 
 
@@ -1075,10 +1076,161 @@ def content_lines():
     }
 
 
+# Intents (spec/intents.md).
+INTENT_KEY = "acme.example/2026-11"
+
+
+def signed_line(intent):
+    """intents.md § Signing: the canonical line without sig, without every op's body,
+    and without the final newline."""
+    unsigned = {k: v for k, v in intent.items() if k != "sig"}
+    unsigned["ops"] = [{k: v for k, v in op.items() if k != "body"} for op in intent["ops"]]
+    return canonical_json(unsigned).encode()
+
+
+def sign_intent(intent, key=INTENT_KEY, context="intent", line=None):
+    line = signed_line(intent) if line is None else line
+    return {**intent, "sig": signature_file(key, sign(key, context, line))}
+
+
+def record_hash(record):
+    return hashlib.sha256(content_line(record).encode()).hexdigest()
+
+
+def body_bytes(record):
+    """An op's body: the record's canonical line (intents.md § Ops)."""
+    return canonical_line(record)
+
+
+ROSTER = {"$type": "tech.monorail.people.roster", "version": 1, "id": "current",
+          "produced_by": {"app": "outpost/policies", "build": "12"},
+          "people": [{"email": "ana@acme.example", "name": "Ana Lima"}]}
+ROSTER_OLD = {"$type": "tech.monorail.people.roster", "version": 1, "id": "current",
+              "people": [{"email": "bo@acme.example", "name": "Bo Ström"}]}
+
+
+def intent(id_, seq=None, prev=None, generation=None, **extra):
+    value = {
+        "$type": "org.legiblerecords.intent", "version": 1, "id": id_,
+        "produced_by": {"app": "outpost/policies", "build": "12"},
+        "source": {"system": "outpost", "refs": ["acme.example"]},
+        "name": "roster.save", "label": "Roster saved — für Büros",
+        "actor": {"person": {"emails": ["ana@acme.example"], "name": "Ana Lima"}, "role": "signer"},
+        "at": "2026-12-01T15:04:05.000Z",
+        "ops": [{"op": "put",
+                 "record": {"type": ROSTER["$type"], "key": "current", "sha256": record_hash(ROSTER)},
+                 "previous": record_hash(ROSTER_OLD)}],
+    }
+    if seq is not None:
+        value["log"] = {"seq": seq, **({"prev": prev} if prev else {}), **({"generation": generation} if generation else {})}
+    value.update(extra)
+    return value
+
+
+def intent_signature_cases():
+    base = intent("01je4m7x2q9v8k3t6r5b0n1c2d")
+    good = sign_intent(base)
+    with_body = {**good, "ops": [{**good["ops"][0], "body": {
+        "sha256": hashlib.sha256(body_bytes(ROSTER)).hexdigest(),
+        "name": "roster-current.json", "media_type": "application/json"}}]}
+    changed_app = {**good, "produced_by": {"app": "outpost/other", "build": "12"}}
+    changed_op = {**good, "ops": [{**good["ops"][0], "previous": record_hash(ROSTER)}]}
+    no_provenance = {k: v for k, v in base.items() if k not in PROVENANCE}
+    cases = [
+        ("valid", good, "valid"),
+        # A body added after signing: the signed line leaves bodies out.
+        ("valid-body-added", with_body, "valid"),
+        # The signed line keeps produced_by and source, unlike a content line.
+        ("produced-by-changed", changed_app, "bad_signature"),
+        ("op-changed", changed_op, "bad_signature"),
+        ("signed-over-content-line", sign_intent(base, line=canonical_json(no_provenance).encode()), "bad_signature"),
+        ("signed-with-final-newline", sign_intent(base, line=signed_line(base) + b"\n"), "bad_signature"),
+        ("signed-over-stored-json", sign_intent(base, line=stored_json(base)), "bad_signature"),
+        ("signed-as-manifest", sign_intent(base, context="manifest"), "bad_signature"),
+        ("unknown-alg", {**good, "sig": {**good["sig"], "alg": "rsa"}}, "unknown_alg"),
+        ("non-canonical-signature", {**good, "sig": {**good["sig"], "signature": non_canonical(good["sig"]["signature"])}},
+         "bad_signature_file"),
+    ]
+    return [{"name": n, "intent": i, "public_key": public_key(INTENT_KEY),
+             "signed_line": signed_line(i).decode(), "expect": e} for n, i, e in cases]
+
+
+def intent_body_cases():
+    put = lambda record, hashed: {"op": "put", "record": {"type": record["$type"], "key": record["id"],
+                                                         "sha256": record_hash(hashed)}}
+    cases = [
+        # The body's content hash ignores produced_by; the body's bytes keep it.
+        ("valid", put(ROSTER, ROSTER), body_bytes(ROSTER), "valid"),
+        ("valid-provenance-differs", put(ROSTER, {k: v for k, v in ROSTER.items() if k != "produced_by"}),
+         body_bytes(ROSTER), "valid"),
+        ("another-version", put(ROSTER, ROSTER_OLD), body_bytes(ROSTER), "bad_intent_body"),
+        ("not-json", put(ROSTER, ROSTER), b"not a record\n", "bad_intent_body"),
+        ("not-an-object", put(ROSTER, ROSTER), b"[\"current\"]\n", "bad_intent_body"),
+    ]
+    return [{"name": n, "op": op, "body_b64": b64url(body), "expect": e} for n, op, body, e in cases]
+
+
+def intent_log_cases():
+    def chain(start, count, generation="g1", prev=None, first_prev=None):
+        out = []
+        for seq in range(start, start + count):
+            p = first_prev if seq == start and first_prev else prev
+            i = intent(f"01je4m7x2q9v8k3t6r5b0n{seq:04d}", seq=seq, prev=p, generation=generation)
+            i = sign_intent(i)
+            out.append(i)
+            prev = hashlib.sha256(content_line(i).encode()).hexdigest()
+        return out
+
+    h = lambda i: hashlib.sha256(content_line(i).encode()).hexdigest()
+    one_to_five = chain(1, 5)
+    cases = []
+
+    def add(name, held, incoming, expect):
+        cases.append({"name": name, "held": held, "incoming": incoming, "expect": expect})
+
+    add("in-order", [], one_to_five[:3], [{"outcome": "accepted"}] * 3)
+    add("first-read-late", [], one_to_five[3:5], [{"outcome": "accepted"}] * 2)
+    six_after_gap = chain(6, 1, first_prev=h(one_to_five[4]))
+    add("gap", one_to_five[:2], [six_after_gap[0]],
+        [{"outcome": "log_gap", "missing": [3, 4, 5]}])
+    after_gap = chain(7, 1, first_prev=h(six_after_gap[0]))
+    add("gap-then-follows", one_to_five[:2], [six_after_gap[0], after_gap[0]],
+        [{"outcome": "log_gap", "missing": [3, 4, 5]}, {"outcome": "accepted"}])
+    wrong_prev = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9003", seq=3, prev=h(one_to_five[0]), generation="g1"))
+    add("prev-mismatch", one_to_five[:2], [wrong_prev, one_to_five[2]],
+        [{"outcome": "log_rewrite"}, {"outcome": "accepted"}])
+    # prev over the signed line (no sig) is not the content hash the spec names.
+    prev_signed_line = hashlib.sha256(signed_line(one_to_five[1])).hexdigest()
+    over_line = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9004", seq=3, prev=prev_signed_line, generation="g1"))
+    add("prev-over-signed-line", one_to_five[:2], [over_line], [{"outcome": "log_rewrite"}])
+    repeat = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9005", seq=2, prev=h(one_to_five[0]), generation="g1"))
+    add("seq-repeats", one_to_five[:2], [repeat], [{"outcome": "log_rewrite"}])
+    restored = chain(4, 1, generation="g2", first_prev=h(one_to_five[2]))
+    add("new-generation", one_to_five, [restored[0]],
+        [{"outcome": "accepted", "lost": [4, 5]}])
+    unknown = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9006", seq=4, prev="00" * 32, generation="g2"))
+    add("new-generation-unknown-prev", one_to_five, [unknown], [{"outcome": "log_rewrite"}])
+    return cases
+
+
+def intents():
+    return {
+        "description": "Intents (spec/intents.md). signatures: each intent's signed line and the outcome "
+                       "of checking its sig with public_key. bodies: an op and its body's bytes, valid or "
+                       "bad_intent_body. logs: a reader holding held (oldest first) reads incoming in order; "
+                       "expect gives the outcome for each, with missing seqs for log_gap and lost seqs for a "
+                       "new generation.",
+        "signatures": intent_signature_cases(),
+        "bodies": intent_body_cases(),
+        "logs": intent_log_cases(),
+    }
+
+
 # File name under vectors/ -> function returning its JSON value.
 VECTOR_FILES = {
     "signatures.json": signatures,
     "content-lines.json": content_lines,
+    "intents.json": intents,
 }
 
 # Functions returning {path under vectors/: bytes} for vectors kept as directories.

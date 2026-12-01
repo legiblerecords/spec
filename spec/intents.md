@@ -68,7 +68,14 @@ A reader that follows a log keeps the last intent it accepted, and for the next 
 | `seq` not more, or `prev` another hash, in the same generation | The log was rewritten | `log_rewrite` |
 | A new generation | The producer restored its log; intents after the restore point that the reader holds were lost at the producer | accepted, with the earlier generation's later intents marked lost |
 
+- A reader that holds no intent from the log yet accepts the first it reads, whatever its `seq`: there is nothing to have missed.
+- After `log_gap`, the reader accepts the intent and follows the log from it; the missing numbers stay reported.
+- After `log_rewrite`, the reader refuses the intent and keeps the last one it accepted.
+- In a new generation, the restore point is the held intent whose content hash is the new intent's `prev`; the held intents after it are the lost ones. A new generation whose `prev` matches no held intent is `log_rewrite`.
+
 A reader never fills a gap with guesses. A producer that deletes old intents (a log kept for a time) leaves gaps for readers that come back too late, and those readers say so.
+
+[vectors/intents.json](../vectors/intents.json) gives signed intents and their signed lines, bodies and the outcome of checking each, and logs a reader follows, with the outcome for each intent.
 
 ## Intents in a bundle
 
