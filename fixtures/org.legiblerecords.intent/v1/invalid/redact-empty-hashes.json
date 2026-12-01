@@ -1,0 +1,26 @@
+{
+  "$type": "org.legiblerecords.intent",
+  "actor": {
+    "person": {
+      "emails": [
+        "ana@acme.example"
+      ]
+    },
+    "role": "signer"
+  },
+  "at": "2026-12-01T19:30:00.000Z",
+  "id": "01je4m7x2q9v8k3t6r5b0n1c2j",
+  "name": "records.redact",
+  "ops": [
+    {
+      "hashes": [],
+      "op": "redact",
+      "reason": "other",
+      "record": {
+        "key": "current",
+        "type": "tech.monorail.people.roster"
+      }
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,63 @@
+{
+  "$type": "org.legiblerecords.intent",
+  "actor": {
+    "person": {
+      "emails": [
+        "ana@acme.example"
+      ],
+      "name": "Ana Lima"
+    },
+    "role": "signer"
+  },
+  "at": "2026-12-01T15:04:05.000Z",
+  "group": "roster-import-2026-12-01",
+  "id": "01je4m7x2q9v8k3t6r5b0n1c2e",
+  "label": "Roster saved",
+  "log": {
+    "generation": "g-7h2k9m",
+    "prev": "0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4",
+    "seq": 4182
+  },
+  "name": "roster.save",
+  "ops": [
+    {
+      "body": {
+        "media_type": "application/json",
+        "name": "roster-current.json",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "op": "put",
+      "previous": "9b2c7e1f0a3d4c5b6a7980e1f2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f",
+      "record": {
+        "key": "current",
+        "sha256": "3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd",
+        "type": "tech.monorail.people.roster"
+      }
+    },
+    {
+      "op": "remove",
+      "previous": "0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4",
+      "record": {
+        "key": "draft",
+        "type": "tech.monorail.people.roster"
+      }
+    }
+  ],
+  "produced_by": {
+    "app": "outpost/policies",
+    "build": "12"
+  },
+  "sig": {
+    "alg": "ed25519",
+    "key": "2026-11",
+    "publisher": "outpost.acme.example",
+    "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "source": {
+    "refs": [
+      "acme.example"
+    ],
+    "system": "outpost"
+  },
+  "version": 1
+}

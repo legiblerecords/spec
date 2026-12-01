@@ -1,0 +1,15 @@
+{
+  "$type": "org.legiblerecords.intent",
+  "actor": {
+    "person": {
+      "emails": [
+        "ana@acme.example"
+      ]
+    }
+  },
+  "at": "2026-12-01T15:04:05.000Z",
+  "id": "01je4m7x2q9v8k3t6r5b0n1c2d",
+  "name": "policy.acknowledge",
+  "ops": [],
+  "version": 1
+}

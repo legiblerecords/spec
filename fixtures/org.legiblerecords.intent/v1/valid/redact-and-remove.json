@@ -1,0 +1,37 @@
+{
+  "$type": "org.legiblerecords.intent",
+  "actor": {
+    "person": {
+      "emails": [
+        "ana@acme.example"
+      ]
+    },
+    "role": "signer"
+  },
+  "at": "2026-12-01T19:30:00.000Z",
+  "id": "01je4m7x2q9v8k3t6r5b0n1c2h",
+  "name": "records.redact",
+  "ops": [
+    {
+      "hashes": [
+        "3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd",
+        "9b2c7e1f0a3d4c5b6a7980e1f2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f"
+      ],
+      "op": "redact",
+      "reason": "personal_data",
+      "record": {
+        "key": "current",
+        "type": "tech.monorail.people.roster"
+      }
+    },
+    {
+      "op": "remove",
+      "previous": "3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd",
+      "record": {
+        "key": "current",
+        "type": "tech.monorail.people.roster"
+      }
+    }
+  ],
+  "version": 1
+}

@@ -31,6 +31,10 @@ MUTATIONS = {
     "record-set-order": "a record set's lines needn't be sorted by id",
     "content-nested-provenance": "content lines drop produced_by and source at every depth, not just the top",
     "number-form": "numbers in record-set lines are written as Python writes them, not as RFC 8785 does",
+    "intent-line-keeps-body": "an intent's signed line keeps its ops' bodies",
+    "intent-line-drops-provenance": "an intent's signed line drops produced_by and source, as a content line does",
+    "intent-body-hash": "an op's body isn't checked against its content hash",
+    "intent-log-prev": "a log's next intent isn't checked against the last one's hash",
 }
 
 

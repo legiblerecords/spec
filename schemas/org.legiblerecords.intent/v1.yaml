@@ -1,0 +1,80 @@
+type: org.legiblerecords.intent
+version: 1
+title: intent
+description: One action someone took that changed records - what the action was, who took it, when, and the records it put or removed, by type, key and content hash.
+fields:
+  id: common.slug -- The action's id, unique among its producer's intents, such as a lowercase ULID. Its key in a record set.
+  name:
+    type: /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/
+    description: What the action is called in its producer's vocabulary, such as roster.save.
+    json:
+      maxLength: 64
+  label?: string -- The action's name for people, such as Roster saved.
+  actor:
+    description: Who took the action.
+    fields:
+      person?: common.personMatch -- The person, when one acted.
+      agent?: string -- A tool or AI agent that acted, alone or for the person, such as agent:claude.
+      role?: string -- The role the producer gave the actor when it acted, such as signer.
+    rules:
+      - any_of(person, agent)
+  at: common.datetime -- When the action was applied.
+  ops:
+    description: The records the action put or removed, in the order it applied them. At least one.
+    items:
+      fields:
+        op: enum(put, remove, redact) -- put writes the record, creating or replacing it; remove deletes it; redact erases the contents of earlier versions of it.
+        record: common.externalRef -- The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove or a redact, it has none.
+        previous?: common.sha256 -- The content hash of the record this replaced or removed. Absent when a put created it, and on a redact.
+        body?: common.attachment -- The record as written - its canonical line - when the intent travels with its records' contents, as in an export.
+        hashes?:
+          description: On a redact, the content hashes of the versions whose contents were erased. At least one.
+          items: common.sha256
+        reason?: known(personal_data, secret, legal, other) -- On a redact, why the contents were erased.
+      rules:
+        - requires(body, op = put)
+        - requires(previous, op in (put, remove))
+        - requires(op = redact, hashes)
+        - requires(op = redact, reason)
+        - requires(hashes, op = redact)
+        - requires(reason, op = redact)
+    json:
+      minItems: 1
+  group?: string -- Shared by intents that make up one larger action the producer couldn't apply at once.
+  log?:
+    description: The intent's place in its producer's log, when the producer keeps one.
+    fields:
+      seq: integer(1..) -- Its number in the log. Each intent's is one more than the one before it.
+      prev?: common.sha256 -- The content hash of the intent before it in the log. Absent on the first.
+      generation?: string -- Changes when the producer's log is restored from a copy, so that entries written after the copy are known to be lost.
+  sig?:
+    description: The producer's signature over the intent, made as intents.md § Signing says.
+    fields:
+      alg: known(ed25519) -- The signature algorithm. Only ed25519 is defined.
+      publisher: common.domain -- The domain whose key set holds the key.
+      key: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id in that key set.
+      signature: /^[A-Za-z0-9_-]{86}$/ -- The 64-byte signature, base64url without padding.
+examples:
+  - $type: org.legiblerecords.intent
+    version: 1
+    id: 01je4m7x2q9v8k3t6r5b0n1c2d
+    name: roster.save
+    label: Roster saved
+    actor:
+      person:
+        emails:
+          - ana@acme.example
+        name: Ana Lima
+      role: signer
+    at: 2026-12-01T15:04:05.000Z
+    ops:
+      - op: put
+        record:
+          type: tech.monorail.people.roster
+          key: current
+          sha256: 3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd
+        previous: 9b2c7e1f0a3d4c5b6a7980e1f2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f
+    log:
+      seq: 4182
+      prev: 0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4
+      generation: g-7h2k9m
