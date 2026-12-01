@@ -26,6 +26,7 @@ export default [
       { title: "Restricted YAML", url: "/spec/restricted-yaml/" },
       { title: "Rules for published types", url: "/spec/rules/" },
       { title: "Feeds", url: "/spec/feeds/" },
+      { title: "Intents", url: "/spec/intents/" },
     ],
   },
   {

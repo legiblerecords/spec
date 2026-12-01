@@ -1,0 +1,230 @@
+{
+  "$id": "https://legiblerecords.org/schemas/org.legiblerecords.intent/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One action someone took that changed records - what the action was, who took it, when, and the records it put or removed, by type, key and content hash.",
+  "examples": [
+    {
+      "$type": "org.legiblerecords.intent",
+      "actor": {
+        "person": {
+          "emails": [
+            "ana@acme.example"
+          ],
+          "name": "Ana Lima"
+        },
+        "role": "signer"
+      },
+      "at": "2026-12-01T15:04:05.000Z",
+      "id": "01je4m7x2q9v8k3t6r5b0n1c2d",
+      "label": "Roster saved",
+      "log": {
+        "generation": "g-7h2k9m",
+        "prev": "0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4",
+        "seq": 4182
+      },
+      "name": "roster.save",
+      "ops": [
+        {
+          "op": "put",
+          "previous": "9b2c7e1f0a3d4c5b6a7980e1f2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f",
+          "record": {
+            "key": "current",
+            "sha256": "3f0a9c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90112233445566778899aabbccd",
+            "type": "tech.monorail.people.roster"
+          }
+        }
+      ],
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legiblerecords.intent"
+    },
+    "actor": {
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "person"
+              ]
+            },
+            {
+              "properties": {
+                "agent": {
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "agent"
+              ]
+            }
+          ],
+          "x-rule": "any_of(person, agent)"
+        }
+      ],
+      "description": "Who took the action.",
+      "properties": {
+        "agent": {
+          "description": "A tool or AI agent that acted, alone or for the person, such as agent:claude.",
+          "type": "string"
+        },
+        "person": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+          "description": "The person, when one acted."
+        },
+        "role": {
+          "description": "The role the producer gave the actor when it acted, such as signer.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When the action was applied."
+    },
+    "group": {
+      "description": "Shared by intents that make up one larger action the producer couldn't apply at once.",
+      "type": "string"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "The action's id, unique among its producer's intents, such as a lowercase ULID. Its key in a record set."
+    },
+    "label": {
+      "description": "The action's name for people, such as Roster saved.",
+      "type": "string"
+    },
+    "log": {
+      "description": "The intent's place in its producer's log, when the producer keeps one.",
+      "properties": {
+        "generation": {
+          "description": "Changes when the producer's log is restored from a copy, so that entries written after the copy are known to be lost.",
+          "type": "string"
+        },
+        "prev": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256",
+          "description": "The content hash of the intent before it in the log. Absent on the first."
+        },
+        "seq": {
+          "description": "Its number in the log. Each intent's is one more than the one before it.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "description": "What the action is called in its producer's vocabulary, such as roster.save.",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$",
+      "type": "string"
+    },
+    "ops": {
+      "description": "The records the action put or removed, in the order it applied them. At least one.",
+      "items": {
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "body"
+              ]
+            },
+            "then": {
+              "properties": {
+                "op": {
+                  "const": "put"
+                }
+              },
+              "required": [
+                "op"
+              ]
+            },
+            "x-rule": "requires(body, op = put)"
+          }
+        ],
+        "properties": {
+          "body": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment",
+            "description": "The record as written - its canonical line - when the intent travels with its records' contents, as in an export."
+          },
+          "op": {
+            "description": "put writes the record, creating or replacing it; remove deletes it.",
+            "enum": [
+              "put",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "previous": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256",
+            "description": "The content hash of the record this replaced or removed. Absent when a put created it."
+          },
+          "record": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+            "description": "The record, by type and key. On a put, its sha256 is the content hash of what was written; on a remove, it has none."
+          }
+        },
+        "required": [
+          "op",
+          "record"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "sig": {
+      "description": "The producer's signature over the intent, made as intents.md § Signing says.",
+      "properties": {
+        "alg": {
+          "description": "The signature algorithm. Only ed25519 is defined.",
+          "examples": [
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+          "description": "The domain whose key set holds the key."
+        },
+        "signature": {
+          "description": "The 64-byte signature, base64url without padding.",
+          "pattern": "^[A-Za-z0-9_-]{86}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "signature"
+      ],
+      "type": "object"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "actor",
+    "at",
+    "id",
+    "name",
+    "ops"
+  ],
+  "title": "intent",
+  "type": "object"
+}

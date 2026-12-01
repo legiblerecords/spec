@@ -14,6 +14,7 @@ const types = [
   { type: "org.legiblerecords.keys", guide: ["Signing and keys", "/signing/#key-sets"] },
   { type: "org.legiblerecords.feed", guide: ["Feeds", "/feeds/#the-index"] },
   { type: "org.legiblerecords.feed-connection", guide: ["Feeds", "/feeds/#connection-files"] },
+  { type: "org.legiblerecords.intent", guide: ["Intents", "/spec/intents/"] },
 ];
 
 function load({ type, guide }) {
