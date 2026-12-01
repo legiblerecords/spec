@@ -69,14 +69,15 @@ A mapping has these keys, all optional:
 | Key | Holds | Expands to |
 |---|---|---|
 | `description` | a string | `description` |
-| `type` | a type expression; next to `fields`, only `object?` | the expression; `object?` gives `"type": ["object", "null"]` |
+| `type` | a type expression, which may end in data labels as a string's does; next to `fields`, only `object?` | the expression, and `x-data` for its labels; `object?` gives `"type": ["object", "null"]` |
 | `fields` | a mapping of fields | as at the top level |
 | `rules` | a list of rules; only next to `fields` | `allOf` ([§ Rules](#rules)) |
 | `items` | a field value | `"type": "array"`, `items` |
 | `examples` | a list | `examples` |
 | `json` | a mapping | merged into the property |
+| `stamp` | `actor`, `author` or `at`; only on a field | `x-stamp` ([records.md § Stamped fields](records.md#stamped-fields)) |
 
-`items` next to `type` or `fields` is a problem. A `json` key that the node's other keys already set is a problem.
+`items` next to `type` or `fields` is a problem. A `json` key that the node's other keys already set is a problem. A `stamp` that isn't `actor`, `author` or `at` is a problem (`unknown stamp <value>`), and so is one anywhere but a field's own mapping, such as in an `items` value or a `defs` entry (`stamp only on a field`).
 
 ## Type expressions
 
@@ -354,9 +355,9 @@ The vectors fix messages for the cases they cover. An implementation may word ot
 - A body is written as a published type when it has `$id`, `properties.$type.const` and `properties.version.const` that agree with each other; `type` and `version` come from the consts, and the two properties, their `required` entries and `$id` aren't written again.
 - `fields` when the body's `type` is `object` and every property has a short form. Required fields first, then optional ones, each in alphabetical order. `defs` in alphabetical order.
 - An object written with `fields` that has `allOf` takes `rules` when every entry is exactly what its `x-rule` expands to against those fields ([§ Expansion](#expansion)), `x-rule` included: a line per entry, in order, each the entry's `x-rule`. Any other `allOf` has no short form and goes whole under `json`, so a list that mixes rule members with other entries expands back to itself.
-- Each property takes the first of these that expands back to it exactly: a type expression (with ` -- ` and a one-line description); a mapping with `type`; one with `fields` (and `rules`); one with `type` and `json` for the keywords that have no expression syntax; one with `items`; one with only `json`. `description` and `examples` go in the mapping's own keys.
+- Each property takes the first of these that expands back to it exactly: a type expression (with ` -- ` and a one-line description); a mapping with `type`; one with `fields` (and `rules`); one with `type` and `json` for the keywords that have no expression syntax; one with `items`; one with only `json`. `description` and `examples` go in the mapping's own keys, and so does `stamp`: a property with `x-stamp` is never a type expression. A mapping's data labels go at the end of its `type`.
 - In a published type, a property that is exactly `{"type": "string", "examples": [<strings>]}`, or the same with `"type": ["string", "null"]`, is written `known(…)` or `known(…)?`. In any other schema it is written as a mapping with `examples`, so generating an existing schema doesn't change.
-- Field mapping keys in the order `description`, `type`, `fields`, `rules`, `items`, `examples`, `json`. `json`, and anything under it, in alphabetical order.
+- Field mapping keys in the order `description`, `type`, `stamp`, `fields`, `rules`, `items`, `examples`, `json`. `json`, and anything under it, in alphabetical order.
 - Each row of `examples` in `fields` order, then other keys in alphabetical order.
 - A name `common.<word>` is written `<word>`, unless the word contains `.` or is a primitive, `ref`, `enum` or `known`.
 - Non-empty lists of scalars are written in flow style. Strings are quoted only where restricted YAML needs it.

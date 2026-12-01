@@ -12,7 +12,8 @@ A published type's expanded schema doesn't use:
 - `if`, `then`, `not` or `oneOf`, other than inside a rule member;
 - `anyOf`, other than inside a rule member or for a value that may be null;
 - `allOf`, other than inside a rule member, or to hold rule members and nothing else;
-- `additionalProperties: false`, at any level: readers must accept fields they don't know.
+- `additionalProperties: false`, at any level: readers must accept fields they don't know;
+- `x-stamp`, other than on a property, with the value `actor`, `author` or `at` ([records.md § Stamped fields](records.md#stamped-fields)).
 
 A **rule member** is an entry of an `allOf` list that has an `x-rule` and is exactly what that rule expands to ([schema language § Rules](schema-language.md#rules)): its other keywords are the rule's expansion and nothing more. Checking the subset includes checking each rule member against its rule.
 
@@ -36,9 +37,10 @@ Within a major version, a new schema may only:
 - add a value to a `known(…)` list;
 - relax a constraint: a wider range, a longer maximum, allowing null;
 - remove a rule;
+- mark a field stamped (add `x-stamp`): writers already fill it, and a reader of the old version reads it the same way;
 - change descriptions and examples.
 
-Anything else needs a new major version: removing or renaming a field, making a field required, narrowing a range, changing a field's type, adding a rule, or turning a `known(…)` list into an `enum`.
+Anything else needs a new major version: removing or renaming a field, making a field required, narrowing a range, changing a field's type, adding a rule, turning a `known(…)` list into an `enum`, or removing or changing a field's stamp.
 
 Rules are compared by their `x-rule` text: a rule whose text changes is one rule removed and another added.
 
