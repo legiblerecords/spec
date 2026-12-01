@@ -27,6 +27,21 @@ Every other field is the type's own.
 - Write only the fields the type defines.
 - Write keys in sorted order, numbers in their shortest form, and end the file with one newline, so the same content always gives the same bytes.
 
+### Stamped fields
+
+Some fields say who did something or when, and are only worth anything if the writer filled them itself. A type marks such a field **stamped** (`x-stamp` in its schema, `stamp` in the short form: [schema language § Fields](schema-language.md#fields)), with one of three kinds:
+
+| Kind | The writer fills it with |
+|---|---|
+| `actor` | Who performed the action that wrote this version of the record, as the writer authenticated them |
+| `author` | Who created the record. A later version keeps the first version's value |
+| `at` | When the writer kept this version |
+
+- A writer fills a stamped field itself, from its own authentication of the person and its own clock, never from the input of the action it is recording, and in the field's own type: a person match, an email, a reference to a person the writer resolves, a date-time. A writer that can't fill a stamped field in its type doesn't write records of that type.
+- A system that writes records for an app, such as a runtime, fills them and refuses the app's own value for them.
+- A reader may take a stamped field in a signed record as the signer's statement of who acted, or when. A stamped field in an unsigned record says no more than any other field.
+- Stamping says nothing about sensitivity: a stamped person field still carries its data labels.
+
 ## Type identifiers
 
 A type identifier is a domain its author controls, reversed, followed by the type's name: `tech.monorail.controls.control` for a type published by monorail.tech. Segments are lowercase letters, digits and hyphens.
