@@ -1,0 +1,6 @@
+{
+  "type": "system",
+  "where": [
+    "status = active"
+  ]
+}

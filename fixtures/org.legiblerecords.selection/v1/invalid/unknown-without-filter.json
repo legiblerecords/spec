@@ -1,0 +1,21 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "at": "2026-03-02T10:00:00Z",
+  "id": "audit-sample-march",
+  "members": [
+    {
+      "key": "github-4183920"
+    },
+    {
+      "key": "okta-00u1a2b"
+    }
+  ],
+  "type": "org.example.access.account",
+  "unknown": [
+    {
+      "condition": "person -> (status = terminated)",
+      "key": "slack-u07xk"
+    }
+  ],
+  "version": 1
+}

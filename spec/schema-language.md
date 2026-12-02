@@ -1,6 +1,6 @@
 # Schema language
 
-Status: draft. Vectors: [vectors/schema-language.json](../vectors/schema-language.json) and [vectors/schema-language-published.json](../vectors/schema-language-published.json); for checking records against rules, [vectors/rules.json](../vectors/rules.json).
+Status: draft. Vectors: [vectors/schema-language.json](../vectors/schema-language.json) and [vectors/schema-language-published.json](../vectors/schema-language-published.json); for checking records against rules, [vectors/rules.json](../vectors/rules.json); for filters, which `filterable` and `taxonomy(…)` serve, [vectors/filters.json](../vectors/filters.json).
 
 Legible Records types are JSON Schema 2020-12. They are written in a short form: a document in [restricted YAML](restricted-yaml.md) that expands to a JSON Schema body, and that a tool can generate back from that body. Readers and validators only need the expanded JSON Schema; the short form is for writing and reviewing.
 
@@ -50,6 +50,7 @@ A mapping with these keys, all optional. Any other key is a problem.
 | `title`, `description` | a string | the same keyword |
 | `fields` | a mapping of fields | `"type": "object"`, `properties`, `required` |
 | `rules` | a list of rules; only next to `fields` | `allOf` ([§ Rules](#rules)) |
+| `filterable` | a list of paths; only next to `fields` | `x-filterable` ([§ Filterable fields](#filterable-fields)) |
 | `defs` | a mapping of field values | `$defs` |
 | `examples` | a list of mappings | `examples` |
 | `json` | a mapping | merged into the body |
@@ -86,7 +87,11 @@ union     = postfix ("|" postfix)*
 postfix   = primary ("[]" | "?")*
 primary   = "(" union ")" | "/" regex "/" | primitive ["(" args ")"]
           | "ref(" kind ("," kind)* ")" | "enum(" value ("," value)* ")"
-          | "known(" value ("," value)* ")" | name
+          | "known(" value ("," value)* ")"
+          | "taxonomy(" typeid "@" version "," list ")" | name
+typeid    = [a-z0-9-]+ ("." [a-z0-9-]+)+
+version   = [1-9][0-9]*
+list      = [a-z_][a-z0-9_]*
 primitive = "string" | "integer" | "number" | "boolean" | "object" | "null"
 name      = word | word "." word
 word      = [A-Za-z_][A-Za-z0-9_.-]*
@@ -101,11 +106,12 @@ Spaces may separate tokens, but may not come before `[]`, `?` or `(`.
 - `ref(<kind>, …)`: `{"$ref": <refString>, "ref": <kind>}`, or the list of kinds when there are several. Each kind is `[a-z][a-z-]*`. `<refString>` is where the name `common.refString` points.
 - `enum(<value>, …)`: `enum` with the values in order. A value in double quotes is a JSON string; a JSON number is a number; a value starting with `'`, or `null`, is a problem; anything else is the string as written, trimmed. Commas and parentheses inside double quotes don't split or close. `type` is `string`, `integer` or `number` when every value has it.
 - `known(<value>, …)`: an open list. `{"type": "string", "examples": [<value>, …]}`, never `enum`. Values are read as for `enum`, but every value must be a string: a number is a problem.
+- `taxonomy(<id>@<version>, <list>)`: a key from a list in a taxonomy, such as a data taxonomy's categories ([filters.md § Taxonomy fields](filters.md#taxonomy-fields)). `{"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$", "x-taxonomy": {"id": <id>, "version": <version>, "list": <list>}}`, with `version` a number. Anything else inside the parentheses is a problem (`taxonomy needs id@version, list`).
 - `<word>` without a `.`: the name `common.<word>`.
 - `<schema>.<name>`: `{"$ref": "<location of schema>#/$defs/<name>"}`, or `{"$ref": "#/$defs/<name>"}` when `<schema>` is the schema being expanded: its given name, or a published type's title ([§ Published types](#published-types)). `<name>` starts with a letter or `_`.
 - `<expr>[]`: `{"type": "array", "items": <expr>}`.
 - `<expr>?`: when `<expr>` has `type`, `"null"` is added to it (making it a list), and `null` to its `enum` if it has one; otherwise `{"anyOf": [<expr>, {"type": "null"}]}`.
-- `<expr> @<label>`: the field holds data of that kind. Expands to `"x-data": ["<label>"]` on the property. Several labels (`@a @b`) give several entries, in order. A label is `[a-z0-9_]+(\.[a-z0-9_]+)*`, normally a key from a data taxonomy. Labels sit after the whole expression and before ` -- `; an `@` anywhere else, or one without a valid label, is a problem (`bad label`). An `@` inside a description is text.
+- `<expr> @<label>`: the field holds data of that kind. Expands to `"x-data": ["<label>"]` on the property. Several labels (`@a @b`) give several entries, in order. A label is `[a-z0-9_]+(\.[a-z0-9_]+)*`, normally a key from a data taxonomy. Labels sit after the whole expression and before ` -- `; an `@` anywhere else, other than the one inside `taxonomy(…)`, or one without a valid label, is a problem (`bad label`). An `@` inside a description is text.
 - `<a> | <b> …`: `{"type": [<a>, <b>, …]}` when every part is a bare primitive; otherwise `{"anyOf": [<a>, <b>, …]}`.
 
 Parentheses, `[]` and `?` together nest at most 32 deep.
@@ -311,6 +317,20 @@ Each of these is a problem with one rule, reported by the first step that fails:
 - A `list` that isn't a list, or a `[]` step on a field that isn't a list.
 - A rule whose text is the same as an earlier rule's on the same object (`rule written twice`), at the later one.
 
+## Filterable fields
+
+`filterable` lists the paths a [filter](filters.md) may compare with a value: `filterable: [status, level, auth.mfa, "identifiers[].system"]`. It expands to `"x-filterable"` on the body, the paths as written and in order. A path with `[]` is quoted in a flow list, as restricted YAML requires.
+
+A path is written and checked as a rule's path is ([§ Rules](#rules)): fields joined by `.`, with `[]` after a list to step into its items. Each of these is a problem, with the path `filterable[n]`:
+
+- `filterable` without `fields` beside it (`filterable without fields`), with the path `filterable`;
+- `filterable` that isn't a list of strings (`filterable is a list of paths`), with the path `filterable`;
+- a path that doesn't fit the grammar (`bad path`);
+- a step that isn't a field where it points (`no field <name>`), or a `[]` step on a field that isn't a list (`<name> isn't a list`);
+- a path listed twice (`listed twice`), at the later one.
+
+Each message but the first two ends with `` in `<path>` ``. Which fields may be listed at all is a rule of [the published subset](rules.md#the-published-subset).
+
 ## Published types
 
 A document with `type` is a published type: a Legible Records type that others will read and write.
@@ -351,7 +371,7 @@ The vectors fix messages for the cases they cover. An implementation may word ot
 
 `generate(body, name)` writes the short form of `normalize(body)`, with the same options as expansion. Expanding the result with those options gives `normalize(body)` back, when it fits within restricted YAML's 64 KiB and 32 levels.
 
-- Document keys in the order `type`, `version`, `title`, `description`, `fields`, `rules`, `defs`, `examples`, `json`. `$schema` is left out when it is the 2020-12 URL.
+- Document keys in the order `type`, `version`, `title`, `description`, `fields`, `rules`, `filterable`, `defs`, `examples`, `json`. `$schema` is left out when it is the 2020-12 URL.
 - A body is written as a published type when it has `$id`, `properties.$type.const` and `properties.version.const` that agree with each other; `type` and `version` come from the consts, and the two properties, their `required` entries and `$id` aren't written again.
 - `fields` when the body's `type` is `object` and every property has a short form. Required fields first, then optional ones, each in alphabetical order. `defs` in alphabetical order.
 - An object written with `fields` that has `allOf` takes `rules` when every entry is exactly what its `x-rule` expands to against those fields ([§ Expansion](#expansion)), `x-rule` included: a line per entry, in order, each the entry's `x-rule`. Any other `allOf` has no short form and goes whole under `json`, so a list that mixes rule members with other entries expands back to itself.
@@ -359,5 +379,7 @@ The vectors fix messages for the cases they cover. An implementation may word ot
 - In a published type, a property that is exactly `{"type": "string", "examples": [<strings>]}`, or the same with `"type": ["string", "null"]`, is written `known(…)` or `known(…)?`. In any other schema it is written as a mapping with `examples`, so generating an existing schema doesn't change.
 - Field mapping keys in the order `description`, `type`, `stamp`, `fields`, `rules`, `items`, `examples`, `json`. `json`, and anything under it, in alphabetical order.
 - Each row of `examples` in `fields` order, then other keys in alphabetical order.
+- A body's `x-filterable`, when `fields` is written and it is a list of paths that expands back to itself, is written `filterable`. Otherwise it goes under `json`.
+- A property that is exactly what `taxonomy(…)` expands to, or the same with `"type": ["string", "null"]`, is written `taxonomy(…)` or `taxonomy(…)?`.
 - A name `common.<word>` is written `<word>`, unless the word contains `.` or is a primitive, `ref`, `enum` or `known`.
 - Non-empty lists of scalars are written in flow style. Strings are quoted only where restricted YAML needs it.

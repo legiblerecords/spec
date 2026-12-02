@@ -1,0 +1,11 @@
+{
+  "$type": "org.legiblerecords.filter",
+  "filter": {
+    "where": [
+      "status = active"
+    ]
+  },
+  "id": "production-confidential",
+  "title": "Production systems holding confidential data",
+  "version": 1
+}

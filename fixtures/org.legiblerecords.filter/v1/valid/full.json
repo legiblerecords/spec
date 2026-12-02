@@ -1,0 +1,19 @@
+{
+  "$type": "org.legiblerecords.filter",
+  "description": "The systems most controls about **access** cover.",
+  "filter": {
+    "type": "org.example.systems.system",
+    "where": [
+      "status = active",
+      "production = true",
+      "level in (confidential, restricted)"
+    ]
+  },
+  "id": "production-confidential",
+  "produced_by": {
+    "app": "example-tool",
+    "build": "1.0.0"
+  },
+  "title": "Production systems holding confidential data",
+  "version": 1
+}

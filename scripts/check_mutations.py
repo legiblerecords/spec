@@ -35,6 +35,16 @@ MUTATIONS = {
     "intent-line-drops-provenance": "an intent's signed line drops produced_by and source, as a content line does",
     "intent-body-hash": "an op's body isn't checked against its content hash",
     "intent-log-prev": "a log's next intent isn't checked against the last one's hash",
+    "filter-missing-is-out": "a filter's test on a value that isn't given is out, not unknown",
+    "filter-first-unknown-wins": "all of a filter's conditions are unknown when an unknown comes before an out",
+    "filter-not-unknown": "not turns unknown into in",
+    "filter-given-empty-string": "an empty string counts as given",
+    "filter-number-bool": "true equals 1 and false equals 0",
+    "filter-under-prefix": "under matches any prefix, not just a key and the keys below it",
+    "filter-month-days": "a month is 30 days, not a calendar month",
+    "filter-moment-day-utc": "a moment becomes a day in UTC, not in the organization's zone",
+    "filter-offset-moments": "two datetimes with an offset in days compare as moments, not days",
+    "filter-follow-missing-out": "a reference to a record that isn't among the inputs is out, not unknown",
 }
 
 

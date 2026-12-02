@@ -1,0 +1,52 @@
+type: org.legiblerecords.selection
+version: 1
+title: selection
+description: A set of records of one type, as of a day - picked by a filter, whose results it keeps, or by hand (filters.md). Readers show it and never recompute it.
+fields:
+  id: common.slug
+  type: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/ -- The members' $type, a type identifier.
+  filter?: common.filter -- The filter that picked the members, copied as it ran, even when it came from a named filter. Absent when someone picked them by hand.
+  filter_from?: common.externalRef -- The named filter it came from, by type, key and content hash.
+  as_of?:
+    description: The day the filter was evaluated on, in the organization's zone.
+    fields:
+      day: common.date
+      zone: string -- An IANA time zone name, such as America/Los_Angeles.
+  members:
+    description: The records that were in, by key. Keys of type, not kind:key references, so a selection can travel without its members.
+    items:
+      fields:
+        key: common.slug
+        sha256?: common.sha256 -- The content hash of the member as it was, when the selection pins what each record said.
+  unknown?:
+    description: The records the filter couldn't decide.
+    items:
+      fields:
+        key: common.slug
+        condition: string -- The condition that left it unknown, as written in the filter.
+  reason?: string -- Why it was made, in a sentence.
+  by?:
+    description: Who made it.
+    type: common.personMatch
+    stamp: actor
+  at:
+    description: When it was made.
+    type: common.datetime
+    stamp: at
+rules:
+  - requires(filter, as_of)
+  - requires(filter_from, filter)
+  - requires(unknown, filter)
+  - unique(members, key)
+  - unique(unknown, key)
+examples:
+  - id: production-confidential-2026-12-02
+    type: org.example.systems.system
+    filter:
+      type: org.example.systems.system
+      where: [status = active, production = true, "level in (confidential, restricted)"]
+    as_of: { day: "2026-12-02", zone: America/Los_Angeles }
+    members: [{ key: billing-db-prod }, { key: hr-suite }]
+    unknown: [{ key: analytics-warehouse, condition: "level in (confidential, restricted)" }]
+    reason: Systems the MFA control covers, for the December review.
+    at: "2026-12-02T17:14:00Z"

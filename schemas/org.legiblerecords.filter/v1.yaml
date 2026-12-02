@@ -1,0 +1,15 @@
+type: org.legiblerecords.filter
+version: 1
+title: filter
+description: A filter worth naming and sharing, such as production systems holding confidential data, so that the records that cover the same set write it once (filters.md).
+fields:
+  id: common.slug
+  title: string -- What it picks, for people, such as Production systems holding confidential data.
+  description?: string -- More about what it picks and why, in Markdown.
+  filter: common.filter
+examples:
+  - id: production-confidential
+    title: Production systems holding confidential data
+    filter:
+      type: org.example.systems.system
+      where: [status = active, production = true, "level in (confidential, restricted)"]

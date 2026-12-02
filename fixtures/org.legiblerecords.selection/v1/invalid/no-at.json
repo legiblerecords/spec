@@ -1,0 +1,14 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "id": "audit-sample-march",
+  "members": [
+    {
+      "key": "github-4183920"
+    },
+    {
+      "key": "okta-00u1a2b"
+    }
+  ],
+  "type": "org.example.access.account",
+  "version": 1
+}

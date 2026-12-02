@@ -1,0 +1,47 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "as_of": {
+    "day": "2026-12-02",
+    "zone": "America/Los_Angeles"
+  },
+  "at": "2026-12-02T17:14:00Z",
+  "by": {
+    "emails": [
+      "sam@example.com"
+    ],
+    "name": "Sam Example"
+  },
+  "filter": {
+    "type": "org.example.systems.system",
+    "where": [
+      "status = active",
+      "production = true",
+      "level in (confidential, restricted)"
+    ]
+  },
+  "filter_from": {
+    "key": "production-confidential",
+    "sha256": "5d41402abc4b2a76b9719d911017c592ae54e6f01b5c1b3a0e0f8b8a1c4c8f2e",
+    "type": "org.legiblerecords.filter"
+  },
+  "id": "production-confidential-2026-12-02",
+  "members": [
+    {
+      "key": "billing-db-prod",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    },
+    {
+      "key": "hr-suite",
+      "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+    }
+  ],
+  "reason": "Systems the MFA control covers, for the December review.",
+  "type": "org.example.systems.system",
+  "unknown": [
+    {
+      "condition": "level in (confidential, restricted)",
+      "key": "analytics-warehouse"
+    }
+  ],
+  "version": 1
+}

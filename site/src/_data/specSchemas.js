@@ -16,6 +16,8 @@ const types = [
   { type: "org.legiblerecords.feed-connection", guide: ["Feeds", "/feeds/#connection-files"] },
   { type: "org.legiblerecords.intent", guide: ["Intents", "/spec/intents/"] },
   { type: "org.legiblerecords.software.release", guide: ["Software releases", "/spec/software-releases/"] },
+  { type: "org.legiblerecords.filter", guide: ["Filters", "/spec/filters/#named-filters-and-selections"] },
+  { type: "org.legiblerecords.selection", guide: ["Filters", "/spec/filters/#named-filters-and-selections"] },
 ];
 
 function load({ type, guide }) {
