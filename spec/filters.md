@@ -67,7 +67,7 @@ A condition's **text** is formed as a rule's text is: each run of whitespace out
 | `a in (v, w, …)` | the field is one of them |
 | `a contains v` | the field is a list with `v` among its items |
 | `a contains any (v, w, …)` | the field is a list with at least one of them among its items |
-| `a under v` | the field is the key `v` or a key within it, in the taxonomy's tree: it equals `v` or starts with `v.`. On a list of keys, any item is ([§ Taxonomy fields](#taxonomy-fields)) |
+| `a under v` | the field is the key `v` or a key under it, in the taxonomy's tree: it equals `v` or starts with `v.`. On a list of keys, any item is ([§ Taxonomy fields](#taxonomy-fields)) |
 | `a before x`, `a not_after x`, `a after x`, `a not_before x` | the field is less than `x`, less than or equal, greater, or greater or equal ([§ Comparisons](#comparisons)) |
 | `r -> (C, …)` | the record `r` refers to meets every `C` ([§ One step through a reference](#one-step-through-a-reference)) |
 | `not C` | `C` doesn't hold |
@@ -199,7 +199,7 @@ In the short form it is the document key `filterable` ([schema language § Docum
 - **Giving** (`a`) and **following** (`->`) work on any field, since they write down no value. `emails` reads "has an email", and `person -> (…)` follows an account's person.
 - **Comparing with a value** (`=`, `in`, `contains`, `under` and the comparisons) works only on a path the list names, written exactly as listed. A comparison whose right side is another field needs both fields filterable.
 - Inside `->`, the type the reference points to applies its own list.
-- A field that identifies a person, one whose data labels include `user.name`, `user.unique_id` or `user.contact`, or a key within one of them, can't be listed. A filter that holds `emails contains "ana@example.com"` would publish an address. Workplace facts such as a team or a start date are fine: a filter states a category or a threshold, not a person's value.
+- A field that identifies a person, one whose data labels include `user.name`, `user.unique_id` or `user.contact`, or a key under one of them, can't be listed. A filter that holds `emails contains "ana@example.com"` would publish an address. Workplace facts such as a team or a start date are fine: a filter states a category or a threshold, not a person's value.
 - Adding a path to the list is a compatible change. Removing one isn't, since filters may name it ([rules.md § Compatible changes](rules.md#compatible-changes)).
 
 ## Taxonomy fields
@@ -226,13 +226,13 @@ A field says which taxonomy and list its keys come from with the short form `tax
 data_categories?: taxonomy(org.example.data@1, categories)[]
 ```
 
-The keys form a tree: a key is **within** another when it starts with that key and a `.`, so `user.financial.credit_card` is within `user.financial`, and both are within `user`. Being within says nothing about order: no key is higher or lower than another.
+The keys form a tree: a key is **under** another when it starts with that key and a `.`, so `user.financial.credit_card` is under `user.financial`, and both are under `user`. Being under says nothing about order: no key is higher or lower than another.
 
 Then `data_categories under user.financial` picks the systems that hold financial data of any kind:
 
 | `data_categories` | Result |
 |---|---|
-| `[user.financial.credit_card]` | in: within `user.financial` |
+| `[user.financial.credit_card]` | in: under `user.financial` |
 | `[user.contact.email, user.financial]` | in: one item is `user.financial` itself |
 | `[user.contact.email]` | out |
 | not given | unknown |
