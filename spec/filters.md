@@ -204,13 +204,38 @@ In the short form it is the document key `filterable` ([schema language § Docum
 
 ## Taxonomy fields
 
-`under` reads keys from a taxonomy, such as a data taxonomy's categories, where `user.financial.credit_card` is below `user.financial`. A field says which taxonomy its keys come from with the short form `taxonomy(<id>@<version>, <list>)`, which expands to `x-taxonomy` ([schema language § Type expressions](schema-language.md#type-expressions)):
+`under` reads keys from a taxonomy. A **taxonomy** is a JSON document with an `id`, a `version`, and one or more named lists of entries, each with a `key`. Here is a small data taxonomy with one list, `categories`:
+
+```json
+{
+  "id": "org.example.data",
+  "version": 1,
+  "categories": [
+    { "key": "user", "name": "Data about people" },
+    { "key": "user.contact", "name": "Contact details" },
+    { "key": "user.contact.email", "name": "Email address" },
+    { "key": "user.financial", "name": "Financial data" },
+    { "key": "user.financial.credit_card", "name": "Card number" }
+  ]
+}
+```
+
+A field says which taxonomy and list its keys come from with the short form `taxonomy(<id>@<version>, <list>)`, which expands to `x-taxonomy` ([schema language § Type expressions](schema-language.md#type-expressions)):
 
 ```yaml
 data_categories?: taxonomy(org.example.data@1, categories)[]
 ```
 
-- A **taxonomy** is a JSON document published with an `id`, a `version`, and lists of entries, each with a `key`. Legible Records doesn't define any taxonomy; types say which they use.
+Then `data_categories under user.financial` picks the systems that hold financial data of any kind:
+
+| `data_categories` | Result |
+|---|---|
+| `[user.financial.credit_card]` | in: below `user.financial` |
+| `[user.contact.email, user.financial]` | in: one item is `user.financial` itself |
+| `[user.contact.email]` | out |
+| not given | unknown |
+
+- Legible Records doesn't define any taxonomy. Types say which they use.
 - `under` works only on a list whose keys are dotted paths, each key's parent being the key without its last segment. That is what lets an evaluator decide `a under v` without the taxonomy: `a` equals `v`, or starts with `v.`.
 - **Checking** needs the taxonomy: `under` on a field without `x-taxonomy` is a problem, and so is a `v` that isn't a key in its list.
 - A taxonomy is named by version, so a filter means the same thing after a later version adds keys under `v`. A type that wants the new keys names the new version.
