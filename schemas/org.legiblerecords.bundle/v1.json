@@ -138,9 +138,9 @@
           }
         },
         "required": [
-          "type",
           "key",
-          "note"
+          "note",
+          "type"
         ],
         "type": "object"
       },

@@ -24,3 +24,24 @@ jobs:
       - run: python scripts/make_vectors.py --check
       # The vectors must catch a checker with a rule turned off (feed.sig verification among them).
       - run: python scripts/check_mutations.py
+
+  expanded:
+    runs-on: ubuntu-latest
+    env:
+      # legiblerecords/tools' release, and its SHA256SUMS entry for this tarball.
+      LEGIBLE_VERSION: v0.5.0
+      LEGIBLE_SHA256: df75654a0c5bbf9bf79095d42e5d46d896cfa5a12800cd4c9db767fde568fd01
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install legible
+        run: |
+          curl -fsSL -o legible.tar.gz "https://github.com/legiblerecords/tools/releases/download/$LEGIBLE_VERSION/legible-x86_64-unknown-linux-musl.tar.gz"
+          echo "$LEGIBLE_SHA256  legible.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/legible"
+          tar xzf legible.tar.gz -C "$RUNNER_TEMP/legible" --strip-components=1
+          rm legible.tar.gz
+          echo "$RUNNER_TEMP/legible" >> "$GITHUB_PATH"
+      # Every v<n>.json is what `legible expand` writes from its v<n>.yaml.
+      - run: scripts/check_expanded.sh
