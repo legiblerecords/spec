@@ -14,6 +14,7 @@ const pages = [
   { file: "restricted-yaml.md", lede: "The small subset of YAML the short form is written in, and the reasons a parser refuses a file." },
   { file: "rules.md", lede: "The published subset of JSON Schema, which changes are compatible, lenses, and conformance." },
   { file: "intents.md", lede: "Intents: one action that changed records, who took it, its ops by content hash, how it is signed, and how a reader follows a producer's log of them." },
+  { file: "software-releases.md", lede: "Software releases: one release of a piece of software, its order among the product's releases, the artifact, and what it was built from." },
   { file: "feeds.md", lede: "Feeds a reader polls for bundles: their layout, trust, the order of a reader's checks, reader state, access, connection files and outcome codes." },
 ];
 

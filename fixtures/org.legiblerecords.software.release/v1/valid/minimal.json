@@ -1,0 +1,13 @@
+{
+  "$type": "org.legiblerecords.software.release",
+  "artifact": {
+    "media_type": "application/vnd.legibleapps.app+json",
+    "name": "bundle.json",
+    "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+  },
+  "id": "policies",
+  "product": "policies",
+  "release": "1.4",
+  "sequence": 7,
+  "version": 1
+}

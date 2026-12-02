@@ -1,0 +1,39 @@
+{
+  "$type": "org.legiblerecords.software.release",
+  "artifact": {
+    "media_type": "application/vnd.legibleapps.app+json",
+    "name": "bundle.json",
+    "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+  },
+  "code": {
+    "commit": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+    "repository": "https://github.com/acme/policies"
+  },
+  "fixtures": [
+    {
+      "fixture": "small",
+      "media_type": "application/vnd.legibleapps.fixture+json",
+      "name": "small.json",
+      "sha256": "baa5a0964d3320fbc0c6a922140453c8513ea24ab8fd0577034804a967248096"
+    }
+  ],
+  "id": "policies",
+  "notes": "Signers can now see who hasn't acknowledged a policy.",
+  "platform": {
+    "contract": 2,
+    "name": "legible-app"
+  },
+  "produced_by": {
+    "app": "legible-app",
+    "build": "0.4.0"
+  },
+  "product": "Policies",
+  "release": "1.4",
+  "sbom": {
+    "media_type": "application/vnd.cyclonedx+json",
+    "name": "sbom.cdx.json",
+    "sha256": "fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9"
+  },
+  "sequence": 7,
+  "version": 1
+}
