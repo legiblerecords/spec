@@ -24,7 +24,7 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/filters.md](spec/filters.md) | Filters: picking records of one type by conditions on their fields, with in, out and unknown, and selections that keep the result |
 | [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, software releases, named filters, selections), under `org.legiblerecords` |
 | [fixtures/](fixtures/) | Records every implementation must accept or reject |
-| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, signatures, key sets, bundles, feeds and intents |
+| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters and selections, signatures, key sets, bundles, feeds and intents |
 | [site/](site/) | The documentation site at [legiblerecords.org](https://legiblerecords.org): guides, this spec as pages, and the schemas at their `$id`s |
 
 ## Types and namespaces

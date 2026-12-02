@@ -1,13 +1,15 @@
 """Filters (spec/filters.md): a parser and evaluator written from the prose, for check_vectors.py.
 
 Every evaluation case in vectors/filters.json is re-evaluated here, and every checking case's
-problems are checked for form. Nothing here is shared with an implementation.
+problems are checked for form. Every selection in vectors/selections.json is made, or rerun,
+again here. Nothing here is shared with an implementation.
 
-LEGIBLE_VECTORS_MUTATION may name filter-* mutations, each turning off one rule, so that
+LEGIBLE_VECTORS_MUTATION may name filter-* and selection-* mutations, each turning off one rule, so that
 scripts/check_mutations.py can show the vectors catch its absence.
 """
 
 import calendar
+import hashlib
 import json
 import os
 import re
@@ -580,4 +582,129 @@ def check_filters(path, problems):
             problems.append(f"{where}: neither records nor schemas")
     if not all(seen.values()):
         problems.append(f"{path.name}: needs records that are in, out and unknown")
+    return len(data["cases"])
+
+
+# Selections -------------------------------------------------------------------------------
+
+SELECTION_CASE = {"making": {"name", "filter", "named_filter", "as_of", "records", "id", "pin", "expect"},
+                  "rerunning": {"name", "selection", "records", "expect"}}
+
+
+def content_hash(record):
+    from check_vectors import canonical, without_provenance
+    if "selection-pin-provenance" not in MUTATIONS:
+        record = without_provenance(record)
+    return hashlib.sha256(canonical(record).encode("utf-8")).hexdigest()
+
+
+def results_by_key(flt, records, day, zone):
+    """For each record of the filter's type, by key: (result, condition text or None)."""
+    out = {}
+    for ref, result, position in evaluate_filter(flt, records, day, zone):
+        text = None if position is None else flt["where"][position]
+        if text and "selection-condition-normalized" in MUTATIONS:
+            text = " ".join(text.split())
+        out[ref.split(":", 1)[1]] = (result, text)
+    return out
+
+
+def make_selection(case):
+    """filters.md § Making a selection, without the stamped at and by."""
+    named = case.get("named_filter")
+    flt = named["filter"] if named else case["filter"]
+    as_of = case["as_of"]
+    results = results_by_key(flt, case["records"], read_day(as_of["day"]), as_of["zone"])
+    by_key = {ref.split(":", 1)[1]: r for ref, r in case["records"].items() if r.get("$type") == flt["type"]}
+    selection = {"$type": "org.legiblerecords.selection", "version": 1, "id": case["id"], "type": flt["type"],
+                 "filter": flt}
+    if named:
+        selection["filter_from"] = {"type": named["$type"], "key": named["id"], "sha256": content_hash(named)}
+    selection["as_of"] = as_of
+    members = []
+    for key in sorted(k for k, (result, _) in results.items() if result == IN):
+        member = {"key": key}
+        if case["pin"]:
+            member["sha256"] = content_hash(by_key[key])
+        members.append(member)
+    selection["members"] = members
+    unknown = [{"key": key, "condition": condition} for key, (result, condition) in sorted(results.items())
+               if result == UNKNOWN]
+    if unknown or "selection-empty-unknown" in MUTATIONS:
+        selection["unknown"] = unknown
+    return selection
+
+
+def rerun_selection(selection, records):
+    """filters.md § Rerunning a selection: [(key, message)]."""
+    type_ = selection["type"]
+    present = {ref.split(":", 1)[1]: r for ref, r in records.items() if r.get("$type") == type_}
+    before = {m["key"]: ("in", None) for m in selection["members"]}
+    before.update({u["key"]: ("unknown", u["condition"]) for u in selection.get("unknown", [])})
+    pins = {m["key"]: m["sha256"] for m in selection["members"] if "sha256" in m}
+    now = {}
+    if "filter" in selection:
+        as_of = selection["as_of"]
+        now = results_by_key(selection["filter"], records, read_day(as_of["day"]), as_of["zone"])
+    findings = []
+    for key in sorted(set(before) | set(present)):
+        if key not in present:
+            findings.append((key, "no record"))
+            continue
+        if key in pins and content_hash(present[key]) != pins[key]:
+            findings.append((key, "changed since it was selected"))
+        if key not in now:
+            continue
+        was, was_condition = before.get(key, ("wasn't selected", None))
+        result, condition = now[key]
+        if was == "wasn't selected" and (result == OUT or "selection-new-unknown" in MUTATIONS):
+            continue
+        if was != result:
+            before_text = was if was == "wasn't selected" else f"was {was}"
+            findings.append((key, f"{before_text}, is {result}"))
+        elif result == UNKNOWN and condition != was_condition and "selection-rerun-condition" not in MUTATIONS:
+            findings.append((key, f"unknown at another condition: {condition}"))
+    return findings
+
+
+def check_selections(path, problems):
+    from check_fixtures import load_registry
+    from jsonschema import Draft202012Validator, FormatChecker
+    root = path.parent.parent
+    schema = json.loads((root / "schemas" / "org.legiblerecords.selection" / "v1.json").read_text())
+    validator = Draft202012Validator(schema, registry=load_registry(), format_checker=FormatChecker())
+    data = json.loads(path.read_text())
+    if not isinstance(data.get("description"), str):
+        problems.append(f"{path.name}: no description")
+    names, messages = set(), set()
+    for i, case in enumerate(data["cases"]):
+        where = f"{path.name} case {i} ({case.get('name')})"
+        name = case.get("name")
+        if not name or name in names:
+            problems.append(f"{where}: missing or duplicate name")
+        names.add(name)
+        kind = "rerunning" if "selection" in case else "making"
+        one_filter = kind == "rerunning" or ("filter" in case) != ("named_filter" in case)
+        if not set(case) <= SELECTION_CASE[kind] or "expect" not in case or not one_filter:
+            problems.append(f"{where}: a {kind} case has {', '.join(sorted(SELECTION_CASE[kind]))}")
+            continue
+        if kind == "making":
+            for error in validator.iter_errors({**case["expect"], "at": "2026-12-02T00:00:00Z"}):
+                problems.append(f"{where}: the expected selection isn't valid: {error.message}")
+            got = make_selection(case)
+            if got != case["expect"]:
+                problems.append(f"{where}: expected {json.dumps(case['expect'])}, the re-check gives {json.dumps(got)}")
+        else:
+            for error in validator.iter_errors(case["selection"]):
+                problems.append(f"{where}: the selection isn't valid: {error.message}")
+            want = [(f.get("key"), f.get("message")) for f in case["expect"]]
+            messages.update(m.split(":")[0] if m.startswith("unknown at") else m for _, m in want)
+            got = rerun_selection(case["selection"], case["records"])
+            if got != want:
+                problems.append(f"{where}: expected {want}, the re-check gives {got}")
+    needed = {"no record", "changed since it was selected", "unknown at another condition", "was in, is out",
+              "was in, is unknown", "was unknown, is in", "was unknown, is out", "wasn't selected, is in",
+              "wasn't selected, is unknown"}
+    if needed - messages:
+        problems.append(f"{path.name}: no case for {sorted(needed - messages)}")
     return len(data["cases"])

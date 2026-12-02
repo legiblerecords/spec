@@ -1,6 +1,6 @@
 # Filters
 
-Status: draft. Vectors: [vectors/filters.json](../vectors/filters.json).
+Status: draft. Vectors: [vectors/filters.json](../vectors/filters.json) and, for selections, [vectors/selections.json](../vectors/selections.json).
 
 A **filter** picks records of one type: a type and a list of conditions, each a statement about one record's fields. A record is **in** when every condition holds, **out** when one doesn't, and **unknown** when the record doesn't say enough to decide. Each result comes with the condition that decided it.
 
@@ -294,6 +294,32 @@ A filter that runs is often worth keeping with what it picked. Two types in this
 - Readers show a selection. They don't recompute it. Anyone can rerun its filter on the same records, as of the same day, and compare.
 - A selection of people or accounts holds personal data, as the records it was taken from do. Its `unknown` conditions are filters' conditions, so they follow [§ Filterable fields](#filterable-fields).
 
+### Making a selection
+
+A tool that keeps a filter's run as a selection writes, from the filter, the as-of day and zone, and the results:
+
+- `type`, and `filter` as it ran. From a named filter, `filter` is the named filter's `filter`, and `filter_from` is its `$type` (`org.legiblerecords.filter`), its `id` as `key`, and its content hash as `sha256` ([records.md § Content lines](records.md#content-lines)).
+- `as_of`: the day and the zone.
+- `members`: each record that is in, by its key, in key order. A selection that pins what each record said gives each member its content hash as `sha256`. `members` is there even when no record is in.
+- `unknown`: each record that is unknown, by its key, in key order, with the condition that decided it: its text in `where`, exactly as written there. Left out when no record is unknown.
+- Records that are out aren't listed.
+- `at` and `by` are stamped: `at` from the tool's clock, and `by` only when the tool authenticated who ran it ([records.md § Stamped fields](records.md#stamped-fields)).
+
+### Rerunning a selection
+
+A selection can be checked against records: its filter is evaluated again, as of its own `as_of` day and zone, over the records given, and the results are compared with what it kept. Each difference is a finding: the key of a record of the selection's `type`, and a message. Findings are in key order, and for one key in the order of the table.
+
+| Finding | Message |
+|---|---|
+| A member or an unknown record that isn't among the records | `no record` |
+| A member with `sha256` whose content hash is now different | `changed since it was selected` |
+| A record whose result is different now. Before is `in` for a member, `unknown` for an unknown record, and `wasn't selected` for any other record of the type | `was in, is out`, `wasn't selected, is in`, and so on |
+| An unknown record that is unknown now by another condition | `unknown at another condition: <condition>` |
+
+- A record that isn't among the records has no result now, so `no record` is its only finding.
+- A selection made by hand has no filter to run again: only `no record` and `changed since it was selected` apply.
+- A finding isn't an error in the selection. It says the records have changed since, or that the selection was made from other records. The selection still says what was picked on its day.
+
 ## Vectors
 
 [vectors/filters.json](../vectors/filters.json) holds two kinds of case:
@@ -302,3 +328,8 @@ A filter that runs is often worth keeping with what it picked. Two types in this
 - **Checking:** `filter`, `schemas` (expanded bodies, the target type's and those its references reach), optionally `taxonomies` (from `<id>@<version>` to the taxonomy), and `expect`, with `problems` and `warnings`, each `condition` and `message`, in the order of the conditions.
 
 Every implementation passes the evaluation cases. A checker passes the checking cases.
+
+[vectors/selections.json](../vectors/selections.json) holds two kinds of case too:
+
+- **Making:** `filter`, or `named_filter` (an `org.legiblerecords.filter` record), `as_of`, `records`, the selection's `id`, and `pin` (whether members carry `sha256`). `expect` is the selection, without its stamped `at` and `by`.
+- **Rerunning:** `selection` and `records`. `expect` is the findings, each `key` and `message`.

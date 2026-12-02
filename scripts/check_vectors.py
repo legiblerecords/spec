@@ -57,7 +57,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
 
-from check_filters import check_filters
+from check_filters import check_filters, check_selections
 from check_fixtures import load_registry
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1299,6 +1299,7 @@ def main():
     count += check_restricted_yaml(ROOT / "vectors" / "restricted-yaml.json", problems)
     count += check_rules(ROOT / "vectors" / "rules.json", problems)
     count += check_filters(ROOT / "vectors" / "filters.json", problems)
+    count += check_selections(ROOT / "vectors" / "selections.json", problems)
     count += check_signatures(ROOT / "vectors" / "signatures.json", problems, codes)
     count += check_content_lines(ROOT / "vectors" / "content-lines.json", problems)
     count += check_intents(ROOT / "vectors" / "intents.json", problems, codes | intent_codes)

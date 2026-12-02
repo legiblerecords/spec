@@ -44,6 +44,11 @@ MUTATIONS = {
     "filter-month-days": "a month is 30 days, not a calendar month",
     "filter-moment-day-utc": "a moment becomes a day in UTC, not in the organization's zone",
     "filter-offset-moments": "two datetimes with an offset in days compare as moments, not days",
+    "selection-pin-provenance": "a member's pin hashes the record with produced_by and source",
+    "selection-condition-normalized": "an unknown record's condition has its spaces collapsed, not kept as written",
+    "selection-empty-unknown": "a selection with no unknown records writes unknown as an empty list",
+    "selection-rerun-condition": "a rerun doesn't report an unknown record that is unknown by another condition",
+    "selection-new-unknown": "a rerun doesn't report a record that wasn't selected and is now unknown",
     "filter-follow-missing-out": "a reference to a record that isn't among the inputs is out, not unknown",
 }
 
