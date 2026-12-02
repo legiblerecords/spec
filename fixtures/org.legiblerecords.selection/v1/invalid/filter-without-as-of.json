@@ -1,0 +1,23 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "at": "2026-03-02T10:00:00Z",
+  "filter": {
+    "type": "org.example.systems.system",
+    "where": [
+      "status = active",
+      "production = true",
+      "level in (confidential, restricted)"
+    ]
+  },
+  "id": "audit-sample-march",
+  "members": [
+    {
+      "key": "github-4183920"
+    },
+    {
+      "key": "okta-00u1a2b"
+    }
+  ],
+  "type": "org.example.access.account",
+  "version": 1
+}

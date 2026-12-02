@@ -10,6 +10,9 @@ mistake in them is caught before an implementation is tested against it.
 - every rules case has a short form with a rules list, records that hold and records that
   break a rule, and failures with a pointer to an object in the record, in document order,
   and a message in the form of one shape's template. The tools run the rules themselves.
+- every filter evaluation case, re-evaluated by scripts/check_filters.py (parsed and evaluated
+  as spec/filters.md says, with its own day arithmetic and zone database), gives its expected
+  results and reasons; every filter checking case's problems are in the form of a template.
 
 - every key-set case, re-checked under rules written here (the key set validated against
   its schema first, timestamps parsed as strict RFC 3339, the reader's clock from "now"),
@@ -54,6 +57,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
 
+from check_filters import check_filters, check_selections
 from check_fixtures import load_registry
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,7 +75,8 @@ B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 # LEGIBLE_VECTORS_MUTATION=<name>[,<name>…] turns a check off, so that scripts/check_mutations.py
 # can show the vectors catch its absence: feed-sig-verify, manifest-sig-verify, zip-names,
 # future-skew, served-key-set, revocation-clears, forget-unaccepted, revocation-drops-floors,
-# intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev.
+# intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev, and the
+# filter-* mutations in check_filters.py.
 MUTATIONS = set(filter(None, os.environ.get("LEGIBLE_VECTORS_MUTATION", "").split(",")))
 OPTIONS = {"base", "common", "location"}
 
@@ -1293,6 +1298,8 @@ def main():
         count += check_schema_language(path, problems)
     count += check_restricted_yaml(ROOT / "vectors" / "restricted-yaml.json", problems)
     count += check_rules(ROOT / "vectors" / "rules.json", problems)
+    count += check_filters(ROOT / "vectors" / "filters.json", problems)
+    count += check_selections(ROOT / "vectors" / "selections.json", problems)
     count += check_signatures(ROOT / "vectors" / "signatures.json", problems, codes)
     count += check_content_lines(ROOT / "vectors" / "content-lines.json", problems)
     count += check_intents(ROOT / "vectors" / "intents.json", problems, codes | intent_codes)

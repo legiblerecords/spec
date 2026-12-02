@@ -1,0 +1,7 @@
+{
+  "type": "org.example.systems.system",
+  "where": [
+    "status = active",
+    ""
+  ]
+}

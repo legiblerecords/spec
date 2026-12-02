@@ -1,0 +1,8 @@
+{
+  "$type": "org.legiblerecords.filter",
+  "filter": {
+    "type": "org.example.systems.system"
+  },
+  "id": "production-confidential",
+  "version": 1
+}

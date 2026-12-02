@@ -13,7 +13,9 @@ A published type's expanded schema doesn't use:
 - `anyOf`, other than inside a rule member or for a value that may be null;
 - `allOf`, other than inside a rule member, or to hold rule members and nothing else;
 - `additionalProperties: false`, at any level: readers must accept fields they don't know;
-- `x-stamp`, other than on a property, with the value `actor`, `author` or `at` ([records.md § Stamped fields](records.md#stamped-fields)).
+- `x-stamp`, other than on a property, with the value `actor`, `author` or `at` ([records.md § Stamped fields](records.md#stamped-fields));
+- `x-filterable`, other than on the body, as a list of distinct paths that each lead to a property, through `properties`, `items` and `$ref`s to the type's own `$defs` and `org.legiblerecords.common` ([filters.md § Filterable fields](filters.md#filterable-fields)). No path may lead to a property whose `x-data` holds `user.name`, `user.unique_id` or `user.contact`, or a label under one of them;
+- `x-taxonomy`, other than as `taxonomy(…)` expands it, with `"type": "string"` or `["string", "null"]` ([schema language § Type expressions](schema-language.md#type-expressions)).
 
 A **rule member** is an entry of an `allOf` list that has an `x-rule` and is exactly what that rule expands to ([schema language § Rules](schema-language.md#rules)): its other keywords are the rule's expansion and nothing more. Checking the subset includes checking each rule member against its rule.
 
@@ -38,9 +40,11 @@ Within a major version, a new schema may only:
 - relax a constraint: a wider range, a longer maximum, allowing null;
 - remove a rule;
 - mark a field stamped (add `x-stamp`): writers already fill it, and a reader of the old version reads it the same way;
+- add a path to `x-filterable`;
+- add `x-taxonomy` to a field that already holds that taxonomy's keys, written to its pattern;
 - change descriptions and examples.
 
-Anything else needs a new major version: removing or renaming a field, making a field required, narrowing a range, changing a field's type, adding a rule, turning a `known(…)` list into an `enum`, or removing or changing a field's stamp.
+Anything else needs a new major version: removing or renaming a field, making a field required, narrowing a range, changing a field's type, adding a rule, turning a `known(…)` list into an `enum`, removing or changing a field's stamp, removing a path from `x-filterable`, or removing or changing a field's `x-taxonomy`.
 
 Rules are compared by their `x-rule` text: a rule whose text changes is one rule removed and another added.
 

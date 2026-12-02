@@ -62,3 +62,13 @@ defs:
       name?: string -- For people to read when resolving a match; never matched on.
     rules:
       - any_of(emails, identifiers)
+  filter:
+    description: Picks records of one type - those for which every condition in where holds (filters.md in the Legible Records spec).
+    fields:
+      type: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/ -- The records' $type, a type identifier such as org.example.systems.system.
+      where?:
+        description: The conditions, each in the grammar of filters.md, such as status = active. Every one must hold. With none, every record of the type is picked.
+        items:
+          type: string
+          json:
+            minLength: 1

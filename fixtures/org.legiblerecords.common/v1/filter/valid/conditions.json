@@ -1,0 +1,9 @@
+{
+  "type": "org.example.systems.system",
+  "where": [
+    "status = active",
+    "production = true",
+    "exposure in (internet-facing, authenticated)",
+    "last_reviewed not_before today - 1 year"
+  ]
+}

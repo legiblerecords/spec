@@ -1,0 +1,50 @@
+{
+  "$id": "https://legiblerecords.org/schemas/org.legiblerecords.filter/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A filter worth naming and sharing, such as production systems holding confidential data, so that the records that cover the same set write it once (filters.md).",
+  "examples": [
+    {
+      "filter": {
+        "type": "org.example.systems.system",
+        "where": [
+          "status = active",
+          "production = true",
+          "level in (confidential, restricted)"
+        ]
+      },
+      "id": "production-confidential",
+      "title": "Production systems holding confidential data"
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legiblerecords.filter"
+    },
+    "description": {
+      "description": "More about what it picks and why, in Markdown.",
+      "type": "string"
+    },
+    "filter": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/filter"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug"
+    },
+    "title": {
+      "description": "What it picks, for people, such as Production systems holding confidential data.",
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "filter",
+    "id",
+    "title"
+  ],
+  "title": "filter",
+  "type": "object"
+}
