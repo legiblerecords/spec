@@ -58,7 +58,7 @@ A mapping with these keys, all optional. Any other key is a problem.
 
 ## Fields
 
-A key ending in `?` is optional: the `?` is removed from the property name, and the name isn't added to `required`. Every other name is added to `required`, in file order. An empty name, or two keys naming the same property, is a problem.
+A key ending in `?` is optional: the `?` is removed from the property name, and the name isn't added to `required`. Every other name is added to `required`; `required` lists its names in alphabetical order (by code point), so that an expansion doesn't depend on the order of a mapping's keys. An empty name, or two keys naming the same property, is a problem.
 
 A field value is a string or a mapping.
 
