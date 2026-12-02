@@ -3883,6 +3883,176 @@
    }
   },
   {
+   "name": "check-no-taxonomy",
+   "filter": {
+    "type": "org.example.systems.system",
+    "where": [
+     "data_categories under user"
+    ]
+   },
+   "schemas": [
+    {
+     "$id": "https://example.org/schemas/org.example.systems.system/v1.json",
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "properties": {
+      "$type": {
+       "const": "org.example.systems.system"
+      },
+      "auth": {
+       "properties": {
+        "mfa": {
+         "examples": [
+          "required",
+          "optional",
+          "none"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "category": {
+       "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$",
+       "type": "string"
+      },
+      "contact_email": {
+       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/email",
+       "x-data": [
+        "user.contact.email.work"
+       ]
+      },
+      "contacts": {
+       "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+        "ref": [
+         "person",
+         "team"
+        ]
+       },
+       "type": "array"
+      },
+      "data_categories": {
+       "items": {
+        "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$",
+        "type": "string",
+        "x-taxonomy": {
+         "id": "org.example.data",
+         "list": "categories",
+         "version": 1
+        }
+       },
+       "type": "array"
+      },
+      "exposure": {
+       "enum": [
+        "internet-facing",
+        "authenticated",
+        "internal"
+       ],
+       "type": "string"
+      },
+      "id": {
+       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug"
+      },
+      "identifiers": {
+       "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/identifier"
+       },
+       "type": "array"
+      },
+      "last_seen_at": {
+       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime"
+      },
+      "level": {
+       "examples": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+       ],
+       "type": "string"
+      },
+      "maintainers": {
+       "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+        "ref": "person"
+       },
+       "type": "array"
+      },
+      "name": {
+       "type": "string"
+      },
+      "notes": {
+       "description": "In Markdown.",
+       "type": "string"
+      },
+      "open_findings": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "owner": {
+       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/refString",
+       "ref": "person"
+      },
+      "production": {
+       "type": "boolean"
+      },
+      "started_on": {
+       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/date"
+      },
+      "status": {
+       "examples": [
+        "active",
+        "retired"
+       ],
+       "type": "string"
+      },
+      "tags": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "version": {
+       "const": 1
+      }
+     },
+     "required": [
+      "$type",
+      "version",
+      "id",
+      "name",
+      "status"
+     ],
+     "title": "system",
+     "type": "object",
+     "x-filterable": [
+      "status",
+      "production",
+      "exposure",
+      "level",
+      "auth.mfa",
+      "data_categories",
+      "category",
+      "tags",
+      "started_on",
+      "last_seen_at",
+      "open_findings",
+      "identifiers[].system"
+     ]
+    }
+   ],
+   "expect": {
+    "problems": [
+     {
+      "condition": 0,
+      "message": "no taxonomy org.example.data@1"
+     }
+    ],
+    "warnings": []
+   }
+  },
+  {
    "name": "check-comparisons",
    "filter": {
     "type": "org.example.systems.system",

@@ -258,6 +258,7 @@ A checker takes a filter, the target type's expanded schema, the schemas of the 
 | `=` or `in` with a value the field's schema can't hold, by `type`, `enum`, `const` or `pattern` | `<value> can't be <path>` |
 | `contains` on a field that isn't a list | `contains needs a list: <path>` |
 | `under` on a field without `x-taxonomy` | `under needs a taxonomy field: <path>` |
+| `under` on a field whose taxonomy wasn't given | `no taxonomy <id>@<version>` |
 | `under` with a key its taxonomy's list doesn't have | `<value> isn't in <id>@<version> <list>` |
 | A comparison on a field that isn't a number, a date or a datetime | `<compare> needs numbers, dates or datetimes: <path>` |
 | A comparison of a number with a date or a datetime, or an offset on a number | `<compare> compares a number with a date` |

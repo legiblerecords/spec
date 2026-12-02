@@ -501,7 +501,7 @@ _C = r"(?:before|not_after|after|not_before)"
 PROBLEMS = [re.compile(t) for t in (
     r"no type [a-z0-9.-]+", r"bad condition", rf"no field {_P}", rf"{_P} isn't a list",
     rf"{_P} isn't filterable", rf".+ can't be {_P}", rf"contains needs a list: {_P}",
-    rf"under needs a taxonomy field: {_P}", r".+ isn't in [a-z0-9.-]+@[0-9]+ [a-z_][a-z0-9_]*",
+    rf"under needs a taxonomy field: {_P}", r"no taxonomy [a-z0-9.-]+@[0-9]+", r".+ isn't in [a-z0-9.-]+@[0-9]+ [a-z_][a-z0-9_]*",
     rf"{_C} needs numbers, dates or datetimes: {_P}", rf"{_C} compares a number with a date",
     rf"hours and minutes need datetimes: {_P}", rf"-> needs a reference to one kind: {_P}",
     r"no type for [a-z][a-z-]*")]
