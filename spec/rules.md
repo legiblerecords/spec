@@ -14,7 +14,7 @@ A published type's expanded schema doesn't use:
 - `allOf`, other than inside a rule member, or to hold rule members and nothing else;
 - `additionalProperties: false`, at any level: readers must accept fields they don't know;
 - `x-stamp`, other than on a property, with the value `actor`, `author` or `at` ([records.md § Stamped fields](records.md#stamped-fields));
-- `x-filterable`, other than on the body, as a list of distinct paths that each lead to a property, through `properties`, `items` and `$ref`s to the type's own `$defs` and `org.legiblerecords.common` ([filters.md § Filterable fields](filters.md#filterable-fields)). No path may lead to a property whose `x-data` holds `user.name`, `user.unique_id` or `user.contact`, or a label below one of them;
+- `x-filterable`, other than on the body, as a list of distinct paths that each lead to a property, through `properties`, `items` and `$ref`s to the type's own `$defs` and `org.legiblerecords.common` ([filters.md § Filterable fields](filters.md#filterable-fields)). No path may lead to a property whose `x-data` holds `user.name`, `user.unique_id` or `user.contact`, or a label within one of them;
 - `x-taxonomy`, other than as `taxonomy(…)` expands it, with `"type": "string"` or `["string", "null"]` ([schema language § Type expressions](schema-language.md#type-expressions)).
 
 A **rule member** is an entry of an `allOf` list that has an `x-rule` and is exactly what that rule expands to ([schema language § Rules](schema-language.md#rules)): its other keywords are the rule's expansion and nothing more. Checking the subset includes checking each rule member against its rule.
