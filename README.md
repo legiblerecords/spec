@@ -17,10 +17,11 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/records.md](spec/records.md) | What every record and bundle contains |
 | [spec/feeds.md](spec/feeds.md) | Feeds a reader polls for bundles, connection files, and the outcome codes readers return |
 | [spec/intents.md](spec/intents.md) | Intents: one action that changed records, how it is signed, and a producer's log of them |
+| [spec/software-releases.md](spec/software-releases.md) | Software releases: one release of a piece of software, its order, and what it was built from |
 | [spec/schema-language.md](spec/schema-language.md) | The short form for writing schemas: its grammar, how it expands to JSON Schema, and how it's generated back |
 | [spec/restricted-yaml.md](spec/restricted-yaml.md) | The YAML subset the short form is written in |
 | [spec/rules.md](spec/rules.md) | The published subset, compatible changes, open value lists, lenses |
-| [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents), under `org.legiblerecords` |
+| [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, software releases), under `org.legiblerecords` |
 | [fixtures/](fixtures/) | Records every implementation must accept or reject |
 | [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, signatures, key sets, bundles, feeds and intents |
 | [site/](site/) | The documentation site at [legiblerecords.org](https://legiblerecords.org): guides, this spec as pages, and the schemas at their `$id`s |
