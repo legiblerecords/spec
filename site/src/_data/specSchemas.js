@@ -16,9 +16,9 @@ const types = [
   { type: "org.legiblerecords.feed-connection", guide: ["Feeds", "/feeds/#connection-files"] },
   { type: "org.legiblerecords.intent", guide: ["Intents", "/spec/intents/"] },
   { type: "org.legiblerecords.software.release", guide: ["Software releases", "/spec/software-releases/"] },
-  { type: "org.legiblerecords.filter", guide: ["Filters", "/spec/filters/#named-filters-and-selections"] },
-  { type: "org.legiblerecords.selection", guide: ["Filters", "/spec/filters/#named-filters-and-selections"] },
-  { type: "org.legiblerecords.check", guide: ["Filters", "/spec/filters/#checks"] },
+  { type: "org.legiblerecords.filter", guide: ["Selections and checks", "/spec/selections-and-checks/#named-filters-and-selections"] },
+  { type: "org.legiblerecords.selection", guide: ["Selections and checks", "/spec/selections-and-checks/#named-filters-and-selections"] },
+  { type: "org.legiblerecords.check", guide: ["Selections and checks", "/spec/selections-and-checks/#checks"] },
 ];
 
 function load({ type, guide }) {

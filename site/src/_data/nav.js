@@ -32,6 +32,13 @@ export default [
     ],
   },
   {
+    heading: "Legible Records Filters",
+    pages: [
+      { title: "Evaluating filters", url: "/spec/evaluating-filters/" },
+      { title: "Selections and checks", url: "/spec/selections-and-checks/" },
+    ],
+  },
+  {
     heading: "Who uses it",
     pages: [{ title: "Organizations", url: "/who-uses-it/" }],
   },

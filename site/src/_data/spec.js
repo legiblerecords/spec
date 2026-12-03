@@ -14,9 +14,11 @@ const pages = [
   { file: "schema-language.md", lede: "The short form types are written in: its grammar, how it expands to JSON Schema, and how it is generated back." },
   { file: "restricted-yaml.md", lede: "The small subset of YAML the short form is written in, and the reasons a parser refuses a file." },
   { file: "rules.md", lede: "The published subset of JSON Schema, which changes are compatible, lenses, and conformance." },
-  { file: "filters.md", lede: "Filters: picking records of one type by conditions on their fields, with a result of in, out or unknown and a reason for each, and selections that keep what a filter picked." },
+  { file: "filters.md", lede: "Filters: saying which records of one type something covers, by conditions on their fields; what each condition means, which fields a filter may name, and checking a filter against its type." },
   { file: "intents.md", lede: "Intents: one action that changed records, who took it, its ops by content hash, how it is signed, and how a reader follows a producer's log of them." },
   { file: "software-releases.md", lede: "Software releases: one release of a piece of software, its order among the product's releases, the artifact, and what it was built from." },
+  { file: "evaluating-filters.md", lede: "Legible Records Filters, a companion spec: exactly which records a filter picks, in, out or unknown with the condition that decided it, at two levels." },
+  { file: "selections-and-checks.md", lede: "Legible Records Filters, a companion spec: selections that keep what a filter picked as of a day, and checks that judge records against what is expected." },
   { file: "feeds.md", lede: "Feeds a reader polls for bundles: their layout, trust, the order of a reader's checks, reader state, access, connection files and outcome codes." },
 ];
 

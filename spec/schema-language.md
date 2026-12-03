@@ -106,7 +106,7 @@ Spaces may separate tokens, but may not come before `[]`, `?` or `(`.
 - `ref(<kind>, …)`: `{"$ref": <refString>, "ref": <kind>}`, or the list of kinds when there are several. Each kind is `[a-z][a-z-]*`. `<refString>` is where the name `common.refString` points.
 - `enum(<value>, …)`: `enum` with the values in order. A value in double quotes is a JSON string; a JSON number is a number; a value starting with `'`, or `null`, is a problem; anything else is the string as written, trimmed. Commas and parentheses inside double quotes don't split or close. `type` is `string`, `integer` or `number` when every value has it.
 - `known(<value>, …)`: an open list. `{"type": "string", "examples": [<value>, …]}`, never `enum`. Values are read as for `enum`, but every value must be a string: a number is a problem.
-- `taxonomy(<id>@<version>, <list>)`: a key from a list in a taxonomy, such as a data taxonomy's categories ([filters.md § Taxonomy fields](filters.md#taxonomy-fields)). `{"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$", "x-taxonomy": {"id": <id>, "version": <version>, "list": <list>}}`, with `version` a number. Anything else inside the parentheses is a problem (`taxonomy needs id@version, list`).
+- `taxonomy(<id>@<version>, <list>)`: a key from a list in a taxonomy, such as a data taxonomy's categories ([§ Taxonomies](#taxonomies)). `{"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$", "x-taxonomy": {"id": <id>, "version": <version>, "list": <list>}}`, with `version` a number. Anything else inside the parentheses is a problem (`taxonomy needs id@version, list`).
 - `<word>` without a `.`: the name `common.<word>`.
 - `<schema>.<name>`: `{"$ref": "<location of schema>#/$defs/<name>"}`, or `{"$ref": "#/$defs/<name>"}` when `<schema>` is the schema being expanded: its given name, or a published type's title ([§ Published types](#published-types)). `<name>` starts with a letter or `_`.
 - `<expr>[]`: `{"type": "array", "items": <expr>}`.
@@ -115,6 +115,84 @@ Spaces may separate tokens, but may not come before `[]`, `?` or `(`.
 - `<a> | <b> …`: `{"type": [<a>, <b>, …]}` when every part is a bare primitive; otherwise `{"anyOf": [<a>, <b>, …]}`.
 
 Parentheses, `[]` and `?` together nest at most 32 deep.
+
+### Taxonomies
+
+A **taxonomy** is a JSON document with an `id`, a `version`, and one or more named lists of entries, each with a `key`. Here is a small data taxonomy with one list, `categories`:
+
+```json
+{
+  "id": "org.example.data",
+  "version": 1,
+  "categories": [
+    { "key": "user", "name": "Data about people" },
+    { "key": "user.contact", "name": "Contact details" },
+    { "key": "user.contact.email", "name": "Email address" },
+    { "key": "user.financial", "name": "Financial data" },
+    { "key": "user.financial.credit_card", "name": "Card number" }
+  ]
+}
+```
+
+A field holds keys from one list with `taxonomy(<id>@<version>, <list>)`:
+
+```yaml
+data_categories?: taxonomy(org.example.data@1, categories)[]
+```
+
+The keys form a tree: a key is **under** another when it starts with that key and a `.`, so `user.financial.credit_card` is under `user.financial`, and both are under `user`. Being under says nothing about order: no key is higher or lower than another. A data label (`@user.contact.email`) is normally a key from a data taxonomy's list, and a filter's `under` reads the tree ([filters.md § Taxonomy fields](filters.md#taxonomy-fields)).
+
+- Legible Records doesn't define any taxonomy. Types say which they use.
+- A taxonomy is named by version, so a field means the same thing after a later version adds keys. A type that wants the new keys names the new version.
+
+## Conditions
+
+[Rules](#rules) and [filters](filters.md) are written in one grammar. A rule is a `rule`, and each of a filter's conditions is a `condition`. A production marked `rules` or `filters` is only in that one; the rest are in both.
+
+```
+rule      = call                                               ; rules
+call      = name "(" arg ("," arg)* ")"                        ; rules
+arg       = "not" arg | call | basic                           ; rules
+condition = "not" condition                                    ; filters
+          | "any_of(" condition ("," condition)* ")"
+          | path "->" "(" inner ("," inner)* ")"
+          | test
+inner     = "not" inner                                        ; filters
+          | "any_of(" inner ("," inner)* ")"
+          | test
+test      = basic                                              ; filters
+          | path "contains" "any" "(" value ("," value)* ")"
+          | path "contains" value
+          | path "under" value
+          | path compare operand
+compare   = "before" | "not_after" | "after" | "not_before"    ; filters
+operand   = "today" [offset] | literal | key [offset]          ; filters
+          | key "->" key [offset]
+offset    = ("+" | "-") amount unit                            ; filters
+unit      = "day" | "days" | "week" | "weeks" | "month" | "months"
+          | "year" | "years" | "hour" | "hours" | "minute" | "minutes"
+basic     = path "=" value | path "in" "(" value ("," value)* ")" | path
+key       = name ("." name)*
+path      = step ("." step)*
+step      = name ["[]"]
+name      = [A-Za-z_][A-Za-z0-9_-]*
+```
+
+`inner` is a condition inside `->`. It may not step through another reference, on either side of a comparison.
+
+Spaces may separate tokens, but may not come before `(` after a call's name or `any_of`, or before `[]`. `not`, `in`, `contains`, `any`, `under` and the four comparisons are separated from what follows them by a space, and so is an offset's amount from its unit: `1 day`, not `1day`. `->` has a space on each side.
+
+A name takes every character it can. A `-` straight after a name is part of it, so `started_on-1 day` names a field `started_on-1` and doesn't parse: write `started_on - 1 day`. The same goes for `today`: `today-1 day` doesn't parse either.
+
+Two words aren't names where they stand alone. `not` followed by a space always begins `not C`, so a field named `not` can only be tested for being given, as the condition `not`. In a filter, an operand that is exactly `today` is the as-of day, so a field named `today` can't be on the right of a comparison. `not.a`, `today_review` and `today.x` are paths as usual.
+
+A **value** is read as `enum`'s values are ([§ Type expressions](#type-expressions)): a value in double quotes is a JSON string, a JSON number is a number, a value starting with `'` or the word `null` is a problem, and anything else is the string as written, trimmed. A value ends at a `,` or `)` outside double quotes, or at the end of the condition. In a filter, `true` and `false` are also booleans: write `"true"` for the word. In a filter, `contains any` followed by `(` is the list form, so write `contains "any"` to look for the word.
+
+A **literal**, in a filter's comparison, is a number (`7.5`), a date (`2026-12-01`) or a datetime (`2026-12-01T09:00:00Z`). A date or a datetime may be in double quotes. An **amount** is a whole number from 0 to 9999, written in digits.
+
+A **field** is a path of one step without `[]`; a **key** is a path without `[]`.
+
+A rule's text is given in [§ Rules](#rules). A filter's condition has a text formed the same way.
 
 ## Rules
 
@@ -145,18 +223,7 @@ rules:
 
 In a published type, `$type` and `version` aren't fields a rule can name.
 
-```
-rule = call
-call = name "(" arg ("," arg)* ")"
-arg  = "not" arg | path "=" value | path "in" "(" value ("," value)* ")" | call | path
-path = step ("." step)*
-step = name ["[]"]
-name = [A-Za-z_][A-Za-z0-9_-]*
-```
-
-Spaces may separate tokens, but may not come before `(` after a call's name, or before `[]`. `not` and `in` are separated from what follows them by a space. A `value` is read as `enum`'s values are ([§ Type expressions](#type-expressions)), and ends at a `,` or `)` outside double quotes.
-
-A **field** is a path of one step without `[]`; a **key** is a path without `[]`.
+A rule is a `rule` in the grammar of [§ Conditions](#conditions), which says how spaces, names and values are read.
 
 After a rule parses, three checks run, in this order:
 

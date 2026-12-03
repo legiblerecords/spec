@@ -38,7 +38,7 @@ For a published type, give the base of its `$id` with `--base`. Shared names suc
 
 ## Filters and selections
 
-A [filter](/spec/filters/) picks records of one type. A [selection](/spec/filters/#named-filters-and-selections) keeps what one picked, as of a day. The npm package's command doesn't have these yet.
+A [filter](/spec/filters/) picks records of one type. A [selection](/spec/selections-and-checks/#named-filters-and-selections) keeps what one picked, as of a day. The npm package's command doesn't have these yet.
 
 | Command | Does |
 |---|---|

@@ -11,7 +11,7 @@ mistake in them is caught before an implementation is tested against it.
   break a rule, and failures with a pointer to an object in the record, in document order,
   and a message in the form of one shape's template. The tools run the rules themselves.
 - every filter evaluation case, re-evaluated by scripts/check_filters.py (parsed and evaluated
-  as spec/filters.md says, with its own day arithmetic and zone database), gives its expected
+  as spec/evaluating-filters.md says, with its own day arithmetic and zone database), gives its expected
   results and reasons; every filter checking case's problems are in the form of a template.
 
 - every key-set case, re-checked under rules written here (the key set validated against
