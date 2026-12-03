@@ -11,7 +11,7 @@ fields:
       fields:
         id: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id within this publisher, such as 2026-11.
         alg: known(ml-dsa-65, ed25519) -- The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.
-        public_key: /^[A-Za-z0-9_-]+$/ -- The public key, base64url without padding, of the length its alg gives (records.md § Algorithms).
+        public_key: string -- The public key, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that v1 stays compatible; a set with a key that isn't one is bad_key_set (records.md § Key sets).
         created_at: common.datetime
         retired_at?: common.datetime -- When the publisher stopped signing with it. What it signed still verifies.
         revoked_at?: common.datetime -- When it was found compromised. Nothing it signed verifies, at any date.

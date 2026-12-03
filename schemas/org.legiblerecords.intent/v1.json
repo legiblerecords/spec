@@ -321,8 +321,7 @@
           "description": "The domain whose key set holds the key."
         },
         "signature": {
-          "description": "The signature, base64url without padding, of the length its alg gives (records.md § Algorithms).",
-          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The signature, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that v1 stays compatible; one that isn't is bad_signature_file.",
           "type": "string"
         }
       },
