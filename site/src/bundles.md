@@ -95,13 +95,15 @@ To send a bundle by email or another transport you don't trust, encrypt the zip 
 # A new passphrase is printed: send it by a different channel than the bundle.
 npx @legiblerecords/legible bundle pack evidence/ -o evidence.zip.age --passphrase
 
-# Or to an age recipient, with the Rust tool.
-legible bundle pack evidence/ -o - | age -r age1... > evidence.zip.age
+# Or to an age recipient, with the Rust tool. Use a post-quantum one
+# (age1pq1..., what a current age-keygen makes), not an X25519 one (age1...).
+legible bundle pack evidence/ -o - | age -r age1pq1... > evidence.zip.age
 legible bundle unpack evidence.zip.age -i reader.age.txt -d evidence
 ```
 
 - Encryption hides the contents, not the file's name, its rough size, or that it was sent.
 - Encryption shows the bundle wasn't changed in transit, not who made it. The signature inside says who made it.
 - Never put a passphrase on a command line.
+- Encrypt to post-quantum recipients (`age1pq1...`), not X25519 ones (`age1...`): a file encrypted to X25519 alone could be kept now and opened once X25519 is broken.
 
 The rules in full, including the reader's checks and the canonical form of a record set's lines: [Records and bundles § Bundles](/spec/records/#bundles).

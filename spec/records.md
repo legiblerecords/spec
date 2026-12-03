@@ -328,6 +328,7 @@ To travel over email or another transport you don't trust, a bundle's zip is enc
 - Encryption hides the contents, not the file's name, its rough size, or that it was sent.
 - Encryption shows the bundle wasn't changed in transit, not who made it: anyone with the recipient's key or the passphrase can make one. A signed bundle's signature is inside the zip, so it is checked after decrypting: encryption hides the contents, and the signature says who made them.
 - A passphrase goes by a different channel than the bundle, and never on a command line.
+- A bundle is encrypted to post-quantum age recipients (`age1pq1…`, ML-KEM-768 with X25519), or with a passphrase, and not to X25519 recipients (`age1…`). A file encrypted to X25519 alone can be kept now and opened once X25519 is broken. A reader still opens either, since files made before this rule exist; a writer may warn when given an X25519 recipient.
 
 ## Sensitivity labels
 

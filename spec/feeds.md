@@ -180,7 +180,7 @@ The checks above compare against what the reader accepted before. The spec says 
 
 When a feed's bundles are encrypted with [age](records.md#encrypted-bundles), `feed.json` is too, as `feed.json.age`, so stream names such as `pentest-2026-q3` don't leak to whoever runs the storage. `feed.sig` signs the ciphertext, so a reader checks it before decrypting, and it reveals nothing about the contents: a signature over the plaintext would let anyone holding the storage confirm guesses of stream names. A bundle's `sha256` in the index is of its ciphertext too.
 
-The recipients are the audience's age recipients. Which keys those are is decided when the feed is set up, not by this spec. The reader's identity is named by the connection file's `age_identity_env`.
+The recipients are the audience's post-quantum age recipients (`age1pq1…`), as for any [encrypted bundle](records.md#encrypted-bundles): an index or bundle in shared storage is exactly what someone would keep to open later. Which keys those are is decided when the feed is set up, not by this spec. The reader's identity (`AGE-SECRET-KEY-PQ-1…`, or an X25519 one for a feed set up before this rule) is named by the connection file's `age_identity_env`.
 
 A feed is either encrypted or not: a reader that finds both `feed.json` and `feed.json.age` refuses the feed (`plain_and_encrypted`), before decrypting anything.
 
