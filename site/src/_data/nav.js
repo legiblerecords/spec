@@ -25,8 +25,10 @@ export default [
       { title: "Schema language", url: "/spec/schema-language/" },
       { title: "Restricted YAML", url: "/spec/restricted-yaml/" },
       { title: "Rules for published types", url: "/spec/rules/" },
-      { title: "Feeds", url: "/spec/feeds/" },
+      { title: "Filters", url: "/spec/filters/" },
       { title: "Intents", url: "/spec/intents/" },
+      { title: "Software releases", url: "/spec/software-releases/" },
+      { title: "Feeds", url: "/spec/feeds/" },
     ],
   },
   {
