@@ -3,6 +3,7 @@
 // they work on this site.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import nav from "./nav.js";
 
 const root = "../spec";
 
@@ -25,9 +26,12 @@ export default function () {
   for (const name of files) {
     if (!pages.some((p) => p.file === name)) throw new Error(`spec/${name} isn't listed in site/src/_data/spec.js`);
   }
+  const navUrls = new Set(nav.flatMap((group) => group.pages.map((p) => p.url)));
   return pages.map(({ file, lede }) => {
     const slug = file.replace(/\.md$/, "");
     if (!files.includes(file)) throw new Error(`spec.js lists ${file}, but spec/ doesn't have it`);
+    // The sidebar is also what llms.txt and llms-full.txt list, so a page left out of it is hard to find.
+    if (!navUrls.has(`/spec/${slug}/`)) throw new Error(`spec/${file} isn't in the sidebar: add /spec/${slug}/ to site/src/_data/nav.js`);
     const text = readFileSync(join(root, file), "utf8");
     const heading = text.match(/^# (.+)\n/);
     if (!heading) throw new Error(`spec/${file} doesn't start with a # heading`);
