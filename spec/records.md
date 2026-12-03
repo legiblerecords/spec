@@ -225,7 +225,7 @@ A reader that doesn't hold the based-on bundle says so, and compares as if `base
 
 ```json
 {
-  "alg": "ed25519",
+  "alg": "ml-dsa-65",
   "publisher": "acme.example",
   "key": "2026-11",
   "signature": "<base64url, no padding>"
@@ -233,9 +233,10 @@ A reader that doesn't hold the based-on bundle says so, and compares as if `base
 ```
 
 - The four members are required, each a string, and no others are allowed. A file that isn't this JSON is `bad_signature_file`.
-- `alg` is `ed25519`. A reader refuses any other value (`unknown_alg`): a new algorithm is a new `alg`. It checks `alg` before it decodes `signature`, since another algorithm's signature can have another length.
+- `alg` is `ml-dsa-65` or `ed25519` ([§ Algorithms](#algorithms)). A reader refuses any other value (`unknown_alg`): a new algorithm is a new `alg`. It checks `alg` before it decodes `signature`, since each algorithm's signature has its own length.
 - `publisher` is the domain that holds the key, and `key` is the key's id there. A publisher that serves no key set still names a domain it controls, such as a client's own, so that two publishers can't collide.
-- `signature` is 64 bytes, and a public key is 32 bytes, both in **canonical** base64url: no padding, and the unused low bits of the last character are zero, so every value has exactly one spelling. A `signature` that isn't canonical base64url of 64 bytes is `bad_signature_file`. Keys are compared by their decoded bytes, never by their text.
+- `signature` and a public key are in **canonical** base64url: no padding, and the unused low bits of the last character are zero, so every value has exactly one spelling. Each has the length its `alg` gives ([§ Algorithms](#algorithms)). A `signature` that isn't canonical base64url of its `alg`'s length is `bad_signature_file`. Keys are compared by their decoded bytes, never by their text.
+- The key that `publisher` and `key` name has an `alg` of its own, in the key set or the pin. A signature verifies only with a key of its own `alg`: a signature file whose `alg` isn't its key's is `bad_signature`, as a signature by another key would be.
 
 The signature covers a **context string** followed by the exact bytes of `manifest.json` as stored in the bundle:
 
@@ -245,7 +246,18 @@ legible-records/v1 manifest\n
 
 then the bytes. The context string ends in a newline. Every kind of signature in Legible Records has its own context (`manifest`, `feed`, `keys`, `intent`), so a key that signs more than one kind of thing can't have one passed off as another. The reader checks the bytes it has, not a re-serialization of them. The manifest lists every file's SHA-256, so the signature covers every record and attachment.
 
-Ed25519 is deterministic, so a signer given the same key and manifest writes the same `manifest.sig`. [vectors/signatures.json](../vectors/signatures.json) fixes keys, messages and expected outcomes: each case gives a context, a public key, the message bytes (`message_b64`), a `signature_file`, and `valid` or the outcome code a reader returns. The private keys behind the vectors are published in `scripts/make_vectors.py` for testing only; never sign anything real with them.
+ML-DSA signing is randomized by default (FIPS 204's hedged variant), so two signatures by one key over one manifest can differ; both verify, and a reader never compares signatures. [vectors/signatures.json](../vectors/signatures.json) fixes keys, messages and expected outcomes: each case gives a context, a public key and its `alg`, the message bytes (`message_b64`), a `signature_file`, and `valid` or the outcome code a reader returns. The private keys behind the vectors are published in `scripts/make_vectors.py` for testing only; never sign anything real with them.
+
+### Algorithms
+
+| `alg` | Algorithm | Public key | Signature |
+|---|---|---|---|
+| `ml-dsa-65` | ML-DSA-65 ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)), the pure variant (not HashML-DSA), with an empty FIPS 204 context string `ctx` | 1,952 bytes, FIPS 204's encoding | 3,309 bytes |
+| `ed25519` | Ed25519 ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)) | 32 bytes | 64 bytes |
+
+A writer signs with `ml-dsa-65`. The message is the same for both: Legible Records' context string, then the bytes, so ML-DSA's own `ctx` stays empty. A signer may keep an ML-DSA private key as its 32-byte seed (FIPS 204's ξ).
+
+`ed25519` is kept so that what was signed with it still verifies, but it is no longer trusted to vouch for another key. The NSA's advisory of 1 December 2026 leaves elliptic curves of 256 bits, Curve25519 included, off what it trusts, which is read as their being weaker than was thought ([a reading of it](https://words.filippo.io/nsa-advisory/)), and a quantum computer would break them outright: whoever could forge an Ed25519 signature could add a key of their own to a publisher's key set. So an `ed25519` key verifies manifests, feed indexes and intents as before, but its `keys.sig` is no endorsement ([§ Key sets](#key-sets)): a new key is trusted only through a pin or a person's approval. [§ Moving to ML-DSA](#moving-to-ml-dsa) says how a publisher changes over.
 
 ### Key sets
 
@@ -262,14 +274,14 @@ https://<publisher>/.well-known/legible-records/keys.json
   "publisher": "acme.example",
   "updated_at": "2026-11-24T00:00:00Z",
   "keys": [
-    { "id": "2026-11", "alg": "ed25519", "public_key": "<base64url>", "created_at": "2026-11-24T00:00:00Z" },
+    { "id": "2026-11", "alg": "ml-dsa-65", "public_key": "<base64url>", "created_at": "2026-11-24T00:00:00Z" },
     { "id": "2025-06", "alg": "ed25519", "public_key": "<base64url>", "created_at": "2025-06-01T00:00:00Z", "retired_at": "2026-11-24T00:00:00Z" },
     { "id": "2024-01", "alg": "ed25519", "public_key": "<base64url>", "created_at": "2024-01-01T00:00:00Z", "revoked_at": "2025-06-01T00:00:00Z" }
   ]
 }
 ```
 
-It is served over HTTPS, and that is what ties a key to a name: whoever controls the domain controls its key set. `publisher` is the domain it is served from; a set fetched from one domain that names another is `bad_key_set`. `keys` has at least one key; a key's `id` is unique in the set, and so is its public key: one key listed under two ids is `bad_key_set`. Every `public_key` is canonical base64url ([§ Signed bundles](#signed-bundles)); a set with one that isn't is `bad_key_set`. A reader never verifies with a key whose `alg` it doesn't know, and a signature that names one is `unknown_alg`.
+It is served over HTTPS, and that is what ties a key to a name: whoever controls the domain controls its key set. `publisher` is the domain it is served from; a set fetched from one domain that names another is `bad_key_set`. `keys` has at least one key; a key's `id` is unique in the set, and so is its public key: one key listed under two ids is `bad_key_set`. Every `public_key` is canonical base64url, of its `alg`'s length when the reader knows the `alg` ([§ Algorithms](#algorithms)); a set with one that isn't is `bad_key_set`. A reader never verifies with a key whose `alg` it doesn't know, and a signature that names one is `unknown_alg`.
 
 **Retired and revoked.** A key's life ends in one of two ways.
 
@@ -278,22 +290,22 @@ It is served over HTTPS, and that is what ties a key to a name: whoever controls
 
 **Endorsement.** A reader keeps the last key set it accepted. A key set may be served with `keys.sig`, at `/.well-known/legible-records/keys.sig`: the signature file of [§ Signed bundles](#signed-bundles) with the context `keys`, made over the exact bytes of `keys.json` as served. A key set carries `updated_at`, when the publisher last changed it. A reader's **anchors** for a publisher are the keys of the set it holds for it, its pinned keys and the keys a person approved ([feeds.md § Trust](feeds.md#trust)). A key is **new** when no anchor has the same id, `alg` and public key: a key whose public key or `alg` changed under a held id is new. A reader decides about a key set this way:
 
-1. **Parse.** A key set is refused as `bad_key_set` before any other check, and the reader keeps the set it holds, when it isn't JSON, isn't a valid record of its type, lists the same key `id` twice, lists the same public key under two ids, has a `public_key` that isn't canonical base64url, has an `updated_at` more than 24 hours after the reader's clock, or names a `publisher` other than the domain it was fetched from. A reader never picks one of two entries for an id: whichever it picked, a publisher or a server could make it the wrong one. A far-future `updated_at` would make every later genuine set look like a rollback.
+1. **Parse.** A key set is refused as `bad_key_set` before any other check, and the reader keeps the set it holds, when it isn't JSON, isn't a valid record of its type, lists the same key `id` twice, lists the same public key under two ids, has a `public_key` that isn't canonical base64url (of its `alg`'s length, for an `alg` the reader knows), has an `updated_at` more than 24 hours after the reader's clock, or names a `publisher` other than the domain it was fetched from. A reader never picks one of two entries for an id: whichever it picked, a publisher or a server could make it the wrong one. A far-future `updated_at` would make every later genuine set look like a rollback.
 2. **Rollback.** A reader that holds a previous key set refuses the new one as `key_set_rollback`, signed or not, and keeps the one it holds, when the new set's `updated_at` is earlier than the held set's, when it leaves out a key the held set lists, or when it removes a held key's `retired_at` or `revoked_at` (a revoked key never becomes anything else), or when it lists, under any other id, the public key of a key the held set revokes (a compromised key can't come back under a fresh id). This runs before everything below, so a genuine old key set replayed by whoever serves the domain, or an unsigned one that quietly re-activates a key, changes nothing the reader holds (its revocations still count on that poll, as below). The new set's `publisher` must also be the held set's, or the key set is refused as `bad_endorsement` (a reader that fetched the set has already refused it as `bad_key_set` in step 1). An equal `updated_at` is not a rollback. Timestamps are parsed and compared as instants, not as text, so `+01:00` and `Z` compare by when they are.
 3. **Endorsement.** With `keys.sig`, every failure below is `bad_endorsement`; the codes `bad_signature_file` and `unknown_alg` are for `manifest.sig` and `feed.sig` only. In this order:
-   - `keys.sig` must be the signature file of [§ Signed bundles](#signed-bundles): JSON, the four string members, `alg` `ed25519`, and a canonical 64-byte `signature`.
+   - `keys.sig` must be the signature file of [§ Signed bundles](#signed-bundles): JSON, the four string members, an `alg` of [§ Algorithms](#algorithms), and a canonical `signature` of that `alg`'s length.
    - It must name this key set's `publisher`.
-   - The key it names must be one of the reader's anchors for that publisher, with no two of them disagreeing about that id ([feeds.md § Trust](feeds.md#trust)). A key that is no anchor is **no endorsement**, not a bad one, and neither is an anchor whose public key the held set or the new set lists under another id (one key, one name): the reader goes on as in step 5, as if the set were unsigned.
+   - The key it names must be one of the reader's anchors for that publisher, with no two of them disagreeing about that id ([feeds.md § Trust](feeds.md#trust)). A key that is no anchor is **no endorsement**, not a bad one, and neither is an anchor whose public key the held set or the new set lists under another id (one key, one name), nor an anchor whose `alg` is `ed25519` ([§ Algorithms](#algorithms)): the reader goes on as in step 5, as if the set were unsigned.
    - The anchor may not be retired or revoked in the held set, and the new set may not revoke it. The new set may retire it, which is how a rotation retires the key that signs it, but a compromised key can't vouch for a set that says so.
-   - The signature must verify, with the `keys` context, over the exact bytes of `keys.json` (one made with another context, such as `manifest`, doesn't).
+   - `keys.sig`'s `alg` must be the anchor's, and the signature must verify, with the `keys` context, over the exact bytes of `keys.json` (one made with another context, such as `manifest`, doesn't).
 4. With a valid endorsement the reader accepts the key set, new keys included, without asking.
-5. Without a valid endorsement (no `keys.sig`, or one by a key that is no anchor or is an alias), a key set with a new key is `needs_approval`: a person decides, or the reader's policy is to trust the domain's key set as served (trust on HTTPS). A key set with no new key is accepted, so ending a key's life never needs an endorsement. A set waiting for approval is not held.
+5. Without a valid endorsement (no `keys.sig`, or one by a key that is no anchor, is an alias or is an `ed25519` key), a key set with a new key is `needs_approval`: a person decides, or the reader's policy is to trust the domain's key set as served (trust on HTTPS). A key set with no new key is accepted, so ending a key's life never needs an endorsement. A set waiting for approval is not held.
 
 That last rule has a cost the spec accepts: whoever controls the server can mark keys retired or revoked without a signature, and a reader will honor it, holding the set if it adds no key and honouring its revocations on that poll if it does ([feeds.md § Trust](feeds.md#trust)). That can deny service, because bundles signed by a key marked revoked stop verifying until the publisher fixes the key set and the reader accepts a newer one. It can't make a bad bundle verify. A reader can't tell this from a real revocation, and a real revocation has to be believed quickly.
 
 **Revocations in a set that isn't held.** A served set that passes step 1 has its revocations honoured on the poll it is served, whatever steps 2 to 5 make of it: waiting for approval, `bad_endorsement` or `key_set_rollback`. They only refuse, on that poll, what the revoked key signed (`revoked_key`); they change nothing the reader keeps. Only a revocation in the set the reader holds, one it accepts on this poll included, clears what a key signed ([feeds.md § Trust](feeds.md#trust)). Anyone who controls the server can serve a set that isn't held, with no key at all, so it may reduce trust for a poll but never move a reader's state.
 
-A reader with no previous key set can still be given **pins**: keys it holds from its configuration, each a publisher, a key id, an `alg` and a public key. A stateless reader keeps nothing between runs, so its pins are its only anchors, and it **cannot detect a rollback**: it has no `updated_at` or end dates to compare, so an old key set it is shown looks current, and a pinned key that the publisher has since retired can still endorse. It accepts a key set when `keys.sig` is by a pinned key that the new set doesn't revoke; the new set may retire it, as in a rotation. If the signature names a pinned key that the new set revokes, or doesn't verify, the key set is `bad_endorsement`, and its revocations are still honoured on that poll, as for any set that passes step 1. A signature by a key that isn't pinned is no endorsement: the key set is `needs_approval` if it has a new key, so a second rotation waits for a person to update the pins, and accepted if it has none.
+A reader with no previous key set can still be given **pins**: keys it holds from its configuration, each a publisher, a key id, an `alg` and a public key. A stateless reader keeps nothing between runs, so its pins are its only anchors, and it **cannot detect a rollback**: it has no `updated_at` or end dates to compare, so an old key set it is shown looks current, and a pinned key that the publisher has since retired can still endorse. It accepts a key set when `keys.sig` is by a pinned `ml-dsa-65` key that the new set doesn't revoke; the new set may retire it, as in a rotation. If the signature names a pinned key that the new set revokes, or doesn't verify, the key set is `bad_endorsement`, and its revocations are still honoured on that poll, as for any set that passes step 1. A signature by a key that isn't pinned, or by an `ed25519` key, is no endorsement: the key set is `needs_approval` if it has a new key, so a second rotation waits for a person to update the pins, and accepted if it has none.
 
 The outcome codes `bad_key_set`, `bad_endorsement`, `needs_approval` and `key_set_rollback` are defined here, and listed with the rest in [feeds.md § Outcomes](feeds.md#outcomes).
 
@@ -303,6 +315,17 @@ A **publisher without a key set**, such as a script in a client's CI, still name
 
 [vectors/key-sets/](../vectors/key-sets/) holds the cases, one directory each: `case.json` gives `name`, `previous` (the last accepted key set, or `null`), `pins` (each with `publisher`, `id`, `alg` and `public_key`, as in a connection file), `expect` (`accepted`, `needs_approval`, `bad_endorsement`, `key_set_rollback` or `bad_key_set`), and optionally `now`, the reader's clock (`2026-12-01T00:00:00Z` when absent, for every kind of vector); `keys.json` is the key set as served, which need not be JSON, and `keys.sig` the endorsement when there is one. The key set is taken to be fetched from the domain it names. They use the test keys from `scripts/make_vectors.py`.
 
+### Moving to ML-DSA
+
+A publisher whose key set holds only `ed25519` keys can't endorse its first `ml-dsa-65` key: that would be an `ed25519` endorsement. Its readers take the new key from a person instead, once:
+
+1. Make an `ml-dsa-65` key and add it to the key set, beside the `ed25519` keys. Readers that hold the set see a new key with no endorsement: the set is `needs_approval`, and they keep the set they hold until a person approves the key.
+2. Give readers the new key by a channel they already trust, as for any pin: a new [connection file](feeds.md#connection-files) pinning it, or its public key for a person to compare and approve ([feeds.md § Trust](feeds.md#trust)).
+3. Sign with the new key from then on. Re-sign and republish what should stay, with a `published_at` later than the one readers hold.
+4. Once readers have the new key, **revoke** the `ed25519` keys rather than retiring them. A retired key still verifies what it signed, at any date, so whoever can forge it could still write a bundle that verifies; a revoked one verifies nothing. Ending a key's life needs no endorsement.
+
+Every later rotation is endorsed by an `ml-dsa-65` key, as [§ Key sets](#key-sets) describes, and needs no person.
+
 ### Reading a signed bundle
 
 A reader first reads the zip's entry names, as in [§ Bundles](#bundles). Then it checks the signature, and only then the bundle's own checks, so a bundle with both a bad signature and a changed file is `bad_signature`.
@@ -310,10 +333,10 @@ A reader first reads the zip's entry names, as in [§ Bundles](#bundles). Then i
 1. If `manifest.sig` is present, the reader checks, in this order, stopping at the first failure:
    1. the signature file: JSON with the four string members (`bad_signature_file`);
    2. `alg` (`unknown_alg`);
-   3. `signature`, canonical base64url of 64 bytes (`bad_signature_file`);
+   3. `signature`, canonical base64url of the length `alg` gives (`bad_signature_file`);
    4. that `publisher` is the publisher the reader expects, when it expects one: a feed's, or one given by the caller (`publisher_mismatch`);
    5. the key named by `publisher` and `key`, among the keys the reader trusts ([feeds.md § Trust](feeds.md#trust)): none is `unknown_key`, a revoked one `revoked_key`, and one whose `alg` the reader doesn't know `unknown_alg`;
-   6. the signature, over the context string and `manifest.json`'s bytes (`bad_signature`).
+   6. the signature, over the context string and `manifest.json`'s bytes, with a key whose `alg` is the signature file's (`bad_signature`).
 
    Any failure is an error, not a downgrade to unverified.
 2. If it is absent, the bundle is **unverified**. A reader says so wherever it shows the bundle, and may refuse it by policy. A reader that trusts the publisher it expects (a feed's, or one given by the caller), as [feeds.md § Trust](feeds.md#trust) defines, refuses an unsigned bundle from it (`unsigned_from_pinned_publisher`).

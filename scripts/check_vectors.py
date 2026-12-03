@@ -54,6 +54,7 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
 
@@ -65,6 +66,9 @@ YAML_ERRORS = {
     "too_large", "too_deep", "multiple_documents", "anchor", "alias", "tag",
     "non_string_key", "duplicate_key", "syntax", "number_range",
 }
+# records.md § Algorithms: each alg's public key and signature lengths, in bytes.
+ALGS = {"ml-dsa-65": (1952, 3309), "ed25519": (32, 64)}
+
 SIGNATURE_CONTEXTS = {
     "manifest": b"legible-records/v1 manifest\n",
     "feed": b"legible-records/v1 feed\n",
@@ -246,14 +250,16 @@ def check_rules(path, problems):
 
 
 def unb64url(text, length):
-    """Decode base64url without padding to exactly `length` bytes, or None."""
+    """Decode canonical base64url without padding to exactly `length` bytes (any length when
+    `length` is None), or None."""
     if not isinstance(text, str) or not B64URL.match(text):
         return None
     try:
         raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     except (binascii.Error, ValueError):
         return None
-    if len(raw) != length or base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != text:
+    if (length is not None and len(raw) != length) or not raw \
+            or base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != text:
         return None
     return raw
 
@@ -266,19 +272,20 @@ def verify_signature(case):
     ):
         return "bad_signature_file"
     # alg before the signature is decoded: another algorithm's signature has another length.
-    if sig["alg"] != "ed25519":
+    if sig["alg"] not in ALGS:
         return "unknown_alg"
-    signature = unb64url(sig["signature"], 64)
+    signature = unb64url(sig["signature"], ALGS[sig["alg"]][1])
     if signature is None:
         return "bad_signature_file"
-    public = unb64url(case["public_key"], 32)
-    try:
-        text = case["message_b64"]
-        message = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-        Ed25519PublicKey.from_public_bytes(public).verify(
-            signature, SIGNATURE_CONTEXTS[case["context"]] + message
-        )
-    except (InvalidSignature, TypeError, ValueError, binascii.Error):
+    # The key's own alg, which a signature must share (records.md § Signed bundles). No
+    # mutation turns this off: each alg's keys and signatures have their own lengths, so a
+    # signature of one alg never verifies with a key of another, and no vector could tell.
+    if case["alg"] != sig["alg"]:
+        return "bad_signature"
+    public = unb64url(case["public_key"], ALGS[case["alg"]][0])
+    text = case["message_b64"]
+    message = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    if public is None or not verifies(sig["alg"], public, signature, case["context"], message):
         return "bad_signature"
     return "valid"
 
@@ -296,9 +303,9 @@ def check_signatures(path, problems, codes):
             problems.append(f"{where}: context must be manifest, feed or keys")
             continue
         if not isinstance(case.get("signature_file"), dict) or not all(
-            isinstance(case.get(k), str) for k in ("public_key", "message_b64")
-        ):
-            problems.append(f"{where}: needs public_key, message_b64 and signature_file")
+            isinstance(case.get(k), str) for k in ("alg", "public_key", "message_b64")
+        ) or case["alg"] not in ALGS:
+            problems.append(f"{where}: needs alg (a known one), public_key, message_b64 and signature_file")
             continue
         expect = case.get("expect")
         if expect != "valid" and expect not in codes:
@@ -346,9 +353,10 @@ def too_far_ahead(text, now):
     return "future-skew" not in MUTATIONS and instant(text) - now > SKEW
 
 
-def key_bytes(text):
-    """A public key's bytes, from canonical base64url, or None."""
-    return unb64url(text, 32)
+def key_bytes(text, alg=None):
+    """A public key's bytes, from canonical base64url, or None: of `alg`'s length when it is
+    a known alg, of any length otherwise."""
+    return unb64url(text, ALGS[alg][0] if alg in ALGS else None)
 
 
 def parse_signature_file(data):
@@ -365,9 +373,17 @@ def parse_signature_file(data):
     return sig
 
 
-def verifies(public, signature, context, message):
+def verifies(alg, public, signature, context, message):
+    """records.md § Algorithms: ML-DSA-65 with an empty FIPS 204 context, or Ed25519, over
+    Legible Records' context string and the message."""
+    data = SIGNATURE_CONTEXTS[context] + message
     try:
-        Ed25519PublicKey.from_public_bytes(public).verify(signature, SIGNATURE_CONTEXTS[context] + message)
+        if alg == "ml-dsa-65":
+            MLDSA65PublicKey.from_public_bytes(public).verify(signature, data)
+        elif alg == "ed25519":
+            Ed25519PublicKey.from_public_bytes(public).verify(signature, data)
+        else:
+            return False
     except (InvalidSignature, TypeError, ValueError):
         return False
     return True
@@ -437,9 +453,9 @@ class Trust:
             # A pinned or approved key whose bytes a key set lists under another id: one key,
             # one name, so the pin doesn't count.
             return {"error": "unknown_key"}
-        if alg != "ed25519":
+        if alg not in ALGS:
             return {"error": "unknown_alg"}
-        return public
+        return alg, public
 
     def signer_revoked(self, signer):
         """For a signer the reader recorded: has the held set revoked its key since? Only a held
@@ -462,18 +478,22 @@ def signature_outcome(sig_bytes, context, message, trust, expected_publisher, tr
     sig = parse_signature_file(sig_bytes)  # 1. the signature file
     if sig is None:
         return {"error": "bad_signature_file"}
-    if sig["alg"] != "ed25519":  # 2. alg, before the signature is decoded
+    if sig["alg"] not in ALGS:  # 2. alg, before the signature is decoded
         return {"error": "unknown_alg"}
-    signature = unb64url(sig["signature"], 64)  # 3. a canonical 64-byte signature
+    signature = unb64url(sig["signature"], ALGS[sig["alg"]][1])  # 3. canonical, of alg's length
     if signature is None:
         return {"error": "bad_signature_file"}
     if expected_publisher is not None and sig["publisher"] != expected_publisher:  # 4.
         return {"error": "publisher_mismatch"}
-    public = trust.lookup(sig["publisher"], sig["key"])  # 5. the key
-    if isinstance(public, dict):
-        return public
+    found = trust.lookup(sig["publisher"], sig["key"])  # 5. the key
+    if isinstance(found, dict):
+        return found
+    alg, public = found
+    # 6. the signature, with a key of its own alg (see verify_signature on why no mutation)
+    if alg != sig["alg"]:
+        return {"error": "bad_signature"}
     skip = f"{context}-sig-verify" in MUTATIONS
-    if not skip and not verifies(public, signature, context, message):  # 6. the signature
+    if not skip and not verifies(alg, public, signature, context, message):
         return {"error": "bad_signature"}
     return {"status": "verified", "publisher": sig["publisher"], "key": sig["key"]}
 
@@ -489,9 +509,9 @@ def key_set_problem(data, validator, now, fetched_from):
     ids = [k["id"] for k in new["keys"]]
     if len(set(ids)) != len(ids):
         return "a key id twice"
-    raw = [key_bytes(k["public_key"]) for k in new["keys"]]
+    raw = [key_bytes(k["public_key"], k["alg"]) for k in new["keys"]]
     if any(r is None for r in raw):
-        return "a public_key that isn't canonical base64url of 32 bytes"
+        return "a public_key that isn't canonical base64url, of its alg's length for a known alg"
     if len(set(raw)) != len(raw):
         return "one public key under two ids"
     try:
@@ -538,12 +558,14 @@ def decide_key_set(keys_bytes, sig_bytes, previous, anchors, now, validator, fet
     endorsed = False
     if sig_bytes is not None:  # 3. Endorsement: every failure is bad_endorsement
         sig = parse_signature_file(sig_bytes)
-        if sig is None or sig["alg"] != "ed25519" or unb64url(sig["signature"], 64) is None:
+        if sig is None or sig["alg"] not in ALGS or unb64url(sig["signature"], ALGS[sig["alg"]][1]) is None:
             return "bad_endorsement", new
         if sig["publisher"] != publisher:
             return "bad_endorsement", new
         found = set(trust.sources(publisher, sig["key"]))
-        if len(found) == 1:  # otherwise no anchor, or anchors that disagree: no endorsement
+        if len(found) == 1 and (next(iter(found))[0] != "ed25519" or "ed25519-endorses" in MUTATIONS):
+            # Otherwise no anchor, anchors that disagree, or an ed25519 anchor (records.md
+            # § Algorithms): no endorsement.
             alg, public = found.pop()
             held = trust.held_entry(publisher, sig["key"])
             if held is not None and (held.get("retired_at") or held.get("revoked_at")):
@@ -557,7 +579,9 @@ def decide_key_set(keys_bytes, sig_bytes, previous, anchors, now, validator, fet
                     and "pin-alias" not in MUTATIONS:
                 # An anchor the held set or this new set lists under another id: no endorsement.
                 return ("needs_approval" if added else "accepted"), new
-            if alg != "ed25519" or not verifies(public, unb64url(sig["signature"], 64), "keys", keys_bytes):
+            if alg not in ALGS or (alg != sig["alg"]):
+                return "bad_endorsement", new
+            if not verifies(alg, public, unb64url(sig["signature"], ALGS[sig["alg"]][1]), "keys", keys_bytes):
                 return "bad_endorsement", new
             endorsed = True
     if endorsed:  # 4.
@@ -1252,7 +1276,7 @@ def check_intents(path, problems, codes):
         expect = case["expect"]
         if expect != "valid" and expect not in codes:
             problems.append(f"{where}: unknown expectation {expect!r}")
-        got = verify_signature({"signature_file": intent.get("sig", {}), "public_key": case["public_key"],
+        got = verify_signature({"signature_file": intent.get("sig", {}), "alg": case.get("alg"), "public_key": case["public_key"],
                                 "context": "intent", "message_b64": base64.urlsafe_b64encode(line).decode()})
         if got != expect:
             problems.append(f"{where}: expected {expect}, the re-check gives {got}")
