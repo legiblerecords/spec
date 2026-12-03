@@ -52,8 +52,8 @@ fields:
       fields:
         publisher: common.domain
         id: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id within its publisher.
-        alg: known(ed25519) -- Only ed25519 is defined.
-        public_key: /^[A-Za-z0-9_-]{43}$/ -- The 32-byte public key, base64url without padding.
+        alg: known(ml-dsa-65, ed25519) -- The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.
+        public_key: /^[A-Za-z0-9_-]+$/ -- The public key, base64url without padding, of the length its alg gives (records.md § Algorithms).
   age_identity_env?: /^[A-Za-z_][A-Za-z0-9_]*$/ -- The variable holding the age identity. Required for an encrypted feed.
   age_identity?:
     description: Never a value. A connection file holds no secret; age_identity_env names the variable that holds the age identity.

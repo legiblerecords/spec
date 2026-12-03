@@ -8,9 +8,9 @@ lede: A reader of a bundle, a feed or a key set returns one of these codes when 
 | Code | Meaning |
 |---|---|
 | `bad_signature_file` | `manifest.sig` or `feed.sig` isn't the JSON the spec defines |
-| `unknown_alg` | An algorithm other than `ed25519` |
+| `unknown_alg` | An algorithm other than `ml-dsa-65` and `ed25519` |
 | `unknown_key` | No trusted key has that publisher and id, or the reader's sources disagree about it |
-| `bad_signature` | The signature doesn't verify |
+| `bad_signature` | The signature doesn't verify, or its algorithm isn't its key's |
 | `revoked_key` | Signed by a revoked key, whatever the bundle's `published_at` |
 | `publisher_mismatch` | The signature's publisher isn't the feed's |
 | `unsigned_from_pinned_publisher` | An unsigned bundle or index from a publisher the reader trusts |

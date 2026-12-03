@@ -48,7 +48,7 @@ An intent is signed by its producer, with a key from the producer's key set ([re
 legible-records/v1 intent\n
 ```
 
-followed by the **signed line**: the intent's canonical line ([records.md § Record sets](records.md#record-sets)) with `sig` removed, and with `body` removed from every op, without the final `\n`. `sig` has the fields of [`manifest.sig`](records.md#signed-bundles): `alg` (`ed25519`), `publisher`, `key` and `signature`.
+followed by the **signed line**: the intent's canonical line ([records.md § Record sets](records.md#record-sets)) with `sig` removed, and with `body` removed from every op, without the final `\n`. `sig` has the fields of [`manifest.sig`](records.md#signed-bundles): `alg` (`ml-dsa-65`, or `ed25519` for what was signed before; [records.md § Algorithms](records.md#algorithms)), `publisher`, `key` and `signature`.
 
 - The signed line keeps `produced_by` and `source`: who produced an intent is part of what it claims.
 - It leaves out bodies, so that a copy without a body, or with one added, still verifies. A body is checked against its op's `sha256` instead.

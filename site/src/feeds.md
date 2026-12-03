@@ -67,7 +67,7 @@ A reader learns where a feed is, how to authenticate and which keys to trust fro
   "feed": "acme.example/track",
   "location": { "kind": "https", "url": "https://feeds.acme.example/track/" },
   "auth": { "method": "bearer", "token_env": "ACME_FEED_TOKEN" },
-  "keys": [{ "publisher": "acme.example", "id": "2026-11", "alg": "ed25519", "public_key": "<base64url>" }],
+  "keys": [{ "publisher": "acme.example", "id": "2026-11", "alg": "ml-dsa-65", "public_key": "<base64url>" }],
   "age_identity_env": "ACME_AGE_IDENTITY"
 }
 ```

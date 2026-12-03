@@ -304,8 +304,9 @@
       "description": "The producer's signature over the intent, made as intents.md § Signing says.",
       "properties": {
         "alg": {
-          "description": "The signature algorithm. Only ed25519 is defined.",
+          "description": "The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.",
           "examples": [
+            "ml-dsa-65",
             "ed25519"
           ],
           "type": "string"
@@ -320,8 +321,8 @@
           "description": "The domain whose key set holds the key."
         },
         "signature": {
-          "description": "The 64-byte signature, base64url without padding.",
-          "pattern": "^[A-Za-z0-9_-]{86}$",
+          "description": "The signature, base64url without padding, of the length its alg gives (records.md § Algorithms).",
+          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string"
         }
       },
