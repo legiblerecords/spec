@@ -518,13 +518,45 @@ def evaluate_filter(flt, records, day, zone):
 _P = r"[A-Za-z_][A-Za-z0-9_-]*(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_-]*(?:\[\])?)*"
 _C = r"(?:before|not_after|after|not_before)"
 PROBLEMS = [re.compile(t) for t in (
-    r"no type [a-z0-9.-]+", r"bad condition", rf"no field {_P}", rf"{_P} isn't a list",
+    r"no type [a-z0-9.-]+", r"bad condition", r"bad condition: write spaces around - in an offset", rf"no field {_P}", rf"{_P} isn't a list",
     rf"{_P} isn't filterable", rf".+ can't be {_P}", rf"contains needs a list: {_P}",
     rf"under needs a taxonomy field: {_P}", r"no taxonomy [a-z0-9.-]+@[0-9]+", r".+ isn't in [a-z0-9.-]+@[0-9]+ [a-z_][a-z0-9_]*",
     rf"{_C} needs numbers, dates or datetimes: {_P}", rf"{_C} compares a number with a date",
     rf"hours and minutes need datetimes: {_P}", rf"-> needs a reference to one kind: {_P}",
     r"no type for [a-z][a-z-]*")]
 WARNINGS = [re.compile(rf".+ isn't a known {_P}")]
+
+
+SPACES = "bad condition: write spaces around - in an offset"
+
+
+def spaced(text):
+    """filters.md § Checking a filter: a space on each side of every - straight after a letter, a
+    digit or _ and straight before a digit, outside double quotes."""
+    out, quoted, i = [], False, 0
+    while i < len(text):
+        ch = text[i]
+        if quoted and ch == "\\":
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if ch == '"':
+            quoted = not quoted
+        if (not quoted and ch == "-" and i > 0 and re.match(r"[A-Za-z0-9_]", text[i - 1])
+                and i + 1 < len(text) and text[i + 1].isdigit()):
+            out.append(" - ")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def parses(text):
+    try:
+        parse(text)
+        return True
+    except Bad:
+        return False
 
 
 def check_filters(path, problems):
@@ -600,8 +632,12 @@ def check_filters(path, problems):
                             parsed = True
                         except Bad:
                             parsed = False
-                        if parsed == (p["message"] == "bad condition"):
+                        if parsed == p["message"].startswith("bad condition"):
                             problems.append(f"{where}: condition {c} {'parses' if parsed else 'does not parse'}, against {p['message']!r}")
+                        elif not parsed:
+                            want = SPACES if parses(spaced(flt["where"][c])) else "bad condition"
+                            if p["message"] != want:
+                                problems.append(f"{where}: condition {c} should give {want!r}, not {p['message']!r}")
         else:
             problems.append(f"{where}: neither records nor schemas")
     if not all(seen.values()):

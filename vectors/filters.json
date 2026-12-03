@@ -3024,7 +3024,8 @@
      "started_on before today + 1day",
      "started_on before last_seen_at-1 day",
      "started_on before today-1 day",
-     "not = active"
+     "not = active",
+     "started_on before today-1 dya"
     ]
    },
    "schemas": [
@@ -3299,14 +3300,18 @@
      },
      {
       "condition": 13,
-      "message": "bad condition"
+      "message": "bad condition: write spaces around - in an offset"
      },
      {
       "condition": 14,
-      "message": "bad condition"
+      "message": "bad condition: write spaces around - in an offset"
      },
      {
       "condition": 15,
+      "message": "bad condition"
+     },
+     {
+      "condition": 16,
       "message": "bad condition"
      }
     ],
