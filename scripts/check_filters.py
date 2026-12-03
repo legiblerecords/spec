@@ -1,4 +1,5 @@
-"""Filters (spec/filters.md): a parser and evaluator written from the prose, for check_vectors.py.
+"""Filters (spec/filters.md, spec/evaluating-filters.md, spec/selections-and-checks.md): a parser and
+evaluator written from the prose, for check_vectors.py.
 
 Every evaluation case in vectors/filters.json is re-evaluated here, and every checking case's
 problems are checked for form. Every selection in vectors/selections.json is made, or verified,
@@ -214,6 +215,22 @@ class Parser:
             raise Bad("bad unit")
         self.i = u.end()
         return (sign * int(m.group()), UNITS[u.group()])
+
+
+def level(node):
+    """evaluating-filters.md § Levels: 2 for -> anywhere, or a comparison whose operand isn't a number literal."""
+    kind = node[0]
+    if kind == "not":
+        return level(node[1])
+    if kind == "any_of":
+        return max(level(n) for n in node[1])
+    if kind == "follow":
+        return 2
+    if kind == "cmp":
+        op = node[3]
+        number = op[0] == "lit" and isinstance(op[1], (int, float)) and not isinstance(op[1], bool)
+        return 1 if number else 2
+    return 1
 
 
 def literal(value, quoted):
@@ -526,9 +543,16 @@ def check_filters(path, problems):
             problems.append(f"{where}: no filter")
             continue
         if "records" in case:
-            if set(case) != {"name", "filter", "as_of", "records", "expect"}:
-                problems.append(f"{where}: an evaluation case has name, filter, as_of, records and expect")
+            if set(case) != {"name", "level", "filter", "as_of", "records", "expect"}:
+                problems.append(f"{where}: an evaluation case has name, level, filter, as_of, records and expect")
                 continue
+            try:
+                want_level = max([level(parse(text)) for text in flt.get("where", [])], default=1)
+            except Bad as err:
+                problems.append(f"{where}: a condition doesn't parse ({err})")
+                continue
+            if case["level"] != want_level:
+                problems.append(f"{where}: level is {case['level']!r}, its conditions need {want_level}")
             as_of = case["as_of"]
             day = read_day(as_of.get("day"))
             if day is None:
@@ -582,6 +606,9 @@ def check_filters(path, problems):
             problems.append(f"{where}: neither records nor schemas")
     if not all(seen.values()):
         problems.append(f"{path.name}: needs records that are in, out and unknown")
+    levels = {c.get("level") for c in data["cases"] if "records" in c}
+    if levels != {1, 2}:
+        problems.append(f"{path.name}: needs evaluation cases at level 1 and level 2")
     return len(data["cases"])
 
 
@@ -610,7 +637,7 @@ def results_by_key(flt, records, day, zone):
 
 
 def make_selection(case):
-    """filters.md § Making a selection, without the stamped at and by."""
+    """selections-and-checks.md § Making a selection, without the stamped at and by."""
     named = case.get("named_filter")
     flt = named["filter"] if named else case["filter"]
     as_of = case["as_of"]
@@ -636,7 +663,7 @@ def make_selection(case):
 
 
 def verify_selection(selection, records):
-    """filters.md § Verifying a selection: [(key, message)]."""
+    """selections-and-checks.md § Verifying a selection: [(key, message)]."""
     type_ = selection["type"]
     present = {ref.split(":", 1)[1]: r for ref, r in records.items() if r.get("$type") == type_}
     before = {m["key"]: ("in", None) for m in selection["members"]}
@@ -710,7 +737,7 @@ def check_selections(path, problems):
     return len(data["cases"])
 
 
-# Checks (filters.md § Checks) -------------------------------------------------------------
+# Checks (selections-and-checks.md § Checks) -------------------------------------------------------------
 
 CHECK_CASE = {"running": {"name", "scope", "expects", "as_of", "records", "id", "of", "records_out", "expect"},
               "verifying": {"name", "check", "records", "expect"},
@@ -806,7 +833,7 @@ def pin(record):
 
 
 def run_check(case):
-    """filters.md § Running a check, without the stamped at and by; or {error} when no check is written."""
+    """selections-and-checks.md § Running a check, without the stamped at and by; or {error} when no check is written."""
     as_of = case["as_of"]
     scope, selections = [], {}
     for given in case["scope"]:
@@ -842,7 +869,7 @@ def run_check(case):
 
 
 def add_up_problems(check):
-    """filters.md § What must add up: the messages, in the table's order."""
+    """selections-and-checks.md § What must add up: the messages, in the table's order."""
     rows, findings, scope = check["records"], check.get("findings", []), check["scope"]
     listing_out = check.get("records_out") is True
     problems = []
@@ -873,7 +900,7 @@ def add_up_problems(check):
 
 
 def verify_check(check, records):
-    """filters.md § Verifying a check: [(kind:key or None, message)]."""
+    """selections-and-checks.md § Verifying a check: [(kind:key or None, message)]."""
     if not check["judged_by"].get("conditions"):
         raise Bad("a check judged by a program or a producer can't be verified by conditions")
     selections = {}

@@ -21,11 +21,15 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/schema-language.md](spec/schema-language.md) | The short form for writing schemas: its grammar, how it expands to JSON Schema, and how it's generated back |
 | [spec/restricted-yaml.md](spec/restricted-yaml.md) | The YAML subset the short form is written in |
 | [spec/rules.md](spec/rules.md) | The published subset, compatible changes, open value lists, lenses |
-| [spec/filters.md](spec/filters.md) | Filters: picking records of one type by conditions on their fields, with in, out and unknown, selections that keep the result, and checks that judge the records against what is expected |
+| [spec/filters.md](spec/filters.md) | Filters: saying which records of one type something covers, by conditions on their fields; what each condition means, which fields a filter may name, and checking a filter against its type |
+| [spec/evaluating-filters.md](spec/evaluating-filters.md) | Legible Records Filters: exactly which records a filter picks, in, out or unknown, at two levels |
+| [spec/selections-and-checks.md](spec/selections-and-checks.md) | Legible Records Filters: selections that keep what a filter picked, and checks that judge records against what is expected |
 | [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, software releases, named filters, selections, checks), under `org.legiblerecords` |
 | [fixtures/](fixtures/) | Records every implementation must accept or reject |
 | [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, selections and checks, signatures, key sets, bundles, feeds and intents |
 | [site/](site/) | The documentation site at [legiblerecords.org](https://legiblerecords.org): guides, this spec as pages, and the schemas at their `$id`s |
+
+Everything in `spec/` is the core spec, except Legible Records Filters (`evaluating-filters.md` and `selections-and-checks.md`), a companion spec. A tool can implement the core spec without it: it can write, check and show filters without evaluating them.
 
 ## Types and namespaces
 
