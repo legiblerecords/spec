@@ -291,7 +291,7 @@ A filter that runs is often worth keeping with what it picked. Two types in this
 | `by`, `at` | Who made it, and when: stamped ([records.md § Stamped fields](records.md#stamped-fields)). |
 
 - Members are keys of the selection's `type`, not `kind:key` references, so a selection can travel without its members (an auditor's request for "these 12 accounts, as they were on 1 March") and still be a valid bundle.
-- Readers show a selection. They don't recompute it. Anyone can rerun its filter on the same records, as of the same day, and compare.
+- Readers show a selection. They don't recompute it. Anyone with the records it was made from can verify it (§ Verifying a selection).
 - A selection of people or accounts holds personal data, as the records it was taken from do. Its `unknown` conditions are filters' conditions, so they follow [§ Filterable fields](#filterable-fields).
 
 ### Making a selection
@@ -305,9 +305,9 @@ A tool that keeps a filter's run as a selection writes, from the filter, the as-
 - Records that are out aren't listed.
 - `at` and `by` are stamped: `at` from the tool's clock, and `by` only when the tool authenticated who ran it ([records.md § Stamped fields](records.md#stamped-fields)).
 
-### Rerunning a selection
+### Verifying a selection
 
-A selection can be checked against records: its filter is evaluated again, as of its own `as_of` day and zone, over the records given, and the results are compared with what it kept. Each difference is a finding: the key of a record of the selection's `type`, and a message. Findings are in key order, and for one key in the order of the table.
+A selection can be verified against records: its filter is evaluated again, as of its own `as_of` day and zone, over the records given, and the results are compared with what it kept. Given the records it was made from, a selection with no findings is verified. Each difference is a finding: the key of a record of the selection's `type`, and a message. Findings are in key order, and for one key in the order of the table.
 
 | Finding | Message |
 |---|---|
@@ -413,7 +413,7 @@ Every implementation passes the evaluation cases. A checker passes the checking 
 [vectors/selections.json](../vectors/selections.json) holds two kinds of case too:
 
 - **Making:** `filter`, or `named_filter` (an `org.legiblerecords.filter` record), `as_of`, `records`, the selection's `id`, and `pin` (whether members carry `sha256`). `expect` is the selection, without its stamped `at` and `by`.
-- **Rerunning:** `selection` and `records`. `expect` is the findings, each `key` and `message`.
+- **Verifying:** `selection` and `records`. `expect` is the findings, each `key` and `message`.
 
 [vectors/checks.json](../vectors/checks.json) holds three kinds of case:
 

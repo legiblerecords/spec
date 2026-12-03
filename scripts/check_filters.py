@@ -1,7 +1,7 @@
 """Filters (spec/filters.md): a parser and evaluator written from the prose, for check_vectors.py.
 
 Every evaluation case in vectors/filters.json is re-evaluated here, and every checking case's
-problems are checked for form. Every selection in vectors/selections.json is made, or rerun,
+problems are checked for form. Every selection in vectors/selections.json is made, or verified,
 again here. Nothing here is shared with an implementation.
 
 LEGIBLE_VECTORS_MUTATION may name filter-* and selection-* mutations, each turning off one rule, so that
@@ -588,7 +588,7 @@ def check_filters(path, problems):
 # Selections -------------------------------------------------------------------------------
 
 SELECTION_CASE = {"making": {"name", "filter", "named_filter", "as_of", "records", "id", "pin", "expect"},
-                  "rerunning": {"name", "selection", "records", "expect"}}
+                  "verifying": {"name", "selection", "records", "expect"}}
 
 
 def content_hash(record):
@@ -635,8 +635,8 @@ def make_selection(case):
     return selection
 
 
-def rerun_selection(selection, records):
-    """filters.md § Rerunning a selection: [(key, message)]."""
+def verify_selection(selection, records):
+    """filters.md § Verifying a selection: [(key, message)]."""
     type_ = selection["type"]
     present = {ref.split(":", 1)[1]: r for ref, r in records.items() if r.get("$type") == type_}
     before = {m["key"]: ("in", None) for m in selection["members"]}
@@ -662,7 +662,7 @@ def rerun_selection(selection, records):
         if was != result:
             before_text = was if was == "wasn't selected" else f"was {was}"
             findings.append((key, f"{before_text}, is {result}"))
-        elif result == UNKNOWN and condition != was_condition and "selection-rerun-condition" not in MUTATIONS:
+        elif result == UNKNOWN and condition != was_condition and "selection-verify-condition" not in MUTATIONS:
             findings.append((key, f"unknown at another condition: {condition}"))
     return findings
 
@@ -683,8 +683,8 @@ def check_selections(path, problems):
         if not name or name in names:
             problems.append(f"{where}: missing or duplicate name")
         names.add(name)
-        kind = "rerunning" if "selection" in case else "making"
-        one_filter = kind == "rerunning" or ("filter" in case) != ("named_filter" in case)
+        kind = "verifying" if "selection" in case else "making"
+        one_filter = kind == "verifying" or ("filter" in case) != ("named_filter" in case)
         if not set(case) <= SELECTION_CASE[kind] or "expect" not in case or not one_filter:
             problems.append(f"{where}: a {kind} case has {', '.join(sorted(SELECTION_CASE[kind]))}")
             continue
@@ -699,7 +699,7 @@ def check_selections(path, problems):
                 problems.append(f"{where}: the selection isn't valid: {error.message}")
             want = [(f.get("key"), f.get("message")) for f in case["expect"]]
             messages.update(m.split(":")[0] if m.startswith("unknown at") else m for _, m in want)
-            got = rerun_selection(case["selection"], case["records"])
+            got = verify_selection(case["selection"], case["records"])
             if got != want:
                 problems.append(f"{where}: expected {want}, the re-check gives {got}")
     needed = {"no record", "changed since it was selected", "unknown at another condition", "was in, is out",
