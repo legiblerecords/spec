@@ -708,3 +708,266 @@ def check_selections(path, problems):
     if needed - messages:
         problems.append(f"{path.name}: no case for {sorted(needed - messages)}")
     return len(data["cases"])
+
+
+# Checks (filters.md § Checks) -------------------------------------------------------------
+
+CHECK_CASE = {"making": {"name", "scope", "expects", "as_of", "records", "id", "of", "records_out", "expect"},
+              "rerunning": {"name", "check", "records", "expect"},
+              "adding up": {"name", "check", "expect"}}
+MET = {IN: "yes", OUT: "no", UNKNOWN: "unknown"}
+COUNTS = ("in", "out", "unknown", "met", "not_met", "met_unknown", "excepted")
+
+
+def entry_type(entry, selections):
+    """The type of the records a scope entry picks: its filter's, or its selection's."""
+    if "filter" in entry:
+        return entry["filter"]["type"]
+    return selections[(entry["selection"]["type"], entry["selection"]["key"])]["type"]
+
+
+def entry_results(entry, records, day, zone, selections):
+    """Each record of the entry's type, by kind:key: (result, condition or None)."""
+    if "filter" in entry:
+        flt = entry["filter"]
+        return {ref: (result, None if pos is None else flt["where"][pos])
+                for ref, result, pos in evaluate_filter(flt, records, day, zone)}
+    selection = selections[(entry["selection"]["type"], entry["selection"]["key"])]
+    members = {m["key"] for m in selection["members"]}
+    unknown = {u["key"]: u["condition"] for u in selection.get("unknown", [])}
+    out = {}
+    for ref in sorted(records):
+        if records[ref].get("$type") != selection["type"]:
+            continue
+        key = ref.split(":", 1)[1]
+        out[ref] = (IN, None) if key in members else (UNKNOWN, unknown[key]) if key in unknown else (OUT, None)
+    return out
+
+
+def judge(scope, records, day, zone, selections):
+    """Each record of the scope's types, by kind:key: its row, as § Making a check writes it."""
+    applies = [entry_results(e, records, day, zone, selections) for e in scope]
+    expects = [[entry_results({"filter": f}, records, day, zone, selections) for f in e.get("expects", [])]
+               for e in scope]
+    rows = {}
+    for ref in sorted({ref for results in applies for ref in results}):
+        here = [(i, applies[i][ref]) for i in range(len(scope)) if ref in applies[i]]
+        row = {"record": ref}
+        ins = [i for i, (result, _) in here if result == IN]
+        unknowns = [(i, c) for i, (result, c) in here if result == UNKNOWN]
+        if ins:
+            row["applies"] = IN
+            judged = [(i, results[ref]) for i in ins for results in expects[i]]
+            met = all_of([result for _, (result, _) in judged])
+            row["met"] = MET[met]
+            if met != IN:
+                i, (_, condition) = next(x for x in judged if x[1][0] == met)
+                row["scope"], row["reason"] = i, {"condition": condition}
+        elif unknowns and "check-unknown-is-out" not in MUTATIONS:
+            row["applies"] = UNKNOWN
+            row["scope"], row["reason"] = unknowns[0][0], {"condition": unknowns[0][1]}
+        else:
+            row["applies"] = OUT
+            i, (_, condition) = here[0]
+            row["scope"] = i
+            if condition is not None:
+                row["reason"] = {"condition": condition}
+        rows[ref] = row
+    return rows
+
+
+def outcome_of(rows, findings):
+    judged = [r for r in rows if r["applies"] == IN] + list(findings)
+    if any(j["met"] == "no" and ("excepted_by" not in j or "check-excepted-not-met" in MUTATIONS) for j in judged):
+        return "not_met"
+    if any(r["applies"] == UNKNOWN for r in rows) or any(j["met"] == "unknown" for j in judged):
+        return "unknown"
+    return "met"
+
+
+def counts_of(rows, out):
+    counts = {"in": sum(r["applies"] == IN for r in rows), "out": out,
+              "unknown": sum(r["applies"] == UNKNOWN for r in rows),
+              "met": sum(r.get("met") == "yes" for r in rows), "not_met": sum(r.get("met") == "no" for r in rows),
+              "met_unknown": sum(r.get("met") == "unknown" for r in rows),
+              "excepted": sum("excepted_by" in r for r in rows)}
+    if "check-unknown-counts-met" in MUTATIONS:
+        counts["met"] += counts["met_unknown"]
+    return counts
+
+
+def earliest(rows, findings):
+    days = [read_day(j["changes_on"]) for j in list(rows) + list(findings) if "changes_on" in j]
+    return min(days).isoformat() if days else None
+
+
+def pin(record):
+    return {"type": record["$type"], "key": record["id"], "sha256": content_hash(record)}
+
+
+def make_check(case):
+    """filters.md § Making a check, without the stamped at and by; or {error} when no check is written."""
+    as_of = case["as_of"]
+    scope, selections = [], {}
+    for given in case["scope"]:
+        if "selection" in given:
+            sel = given["selection"]
+            selections[(sel["$type"], sel["id"])] = sel
+            scope.append({"selection": pin(sel)})
+        elif "named_filter" in given:
+            scope.append({"filter": given["named_filter"]["filter"], "filter_from": pin(given["named_filter"])})
+        else:
+            scope.append({"filter": given["filter"]})
+    types = [entry_type(e, selections) for e in scope]
+    for flt in case["expects"]:
+        if flt["type"] not in types:
+            return {"error": f"no scope entry is of {flt['type']}"}
+        for entry, type_ in zip(scope, types):
+            if type_ == flt["type"]:
+                entry.setdefault("expects", []).append(flt)
+                if "check-expects-first-entry" in MUTATIONS:
+                    break
+    rows = judge(scope, case["records"], read_day(as_of["day"]), as_of["zone"], selections)
+    listing_out = case.get("records_out", False)
+    listed = [r for r in rows.values() if r["applies"] != OUT or listing_out]
+    check = {"$type": "org.legiblerecords.check", "version": 1, "id": case["id"]}
+    if "of" in case:
+        check["of"] = pin(case["of"])
+    check.update({"as_of": as_of, "scope": scope, "judged_by": {"conditions": True}, "records": listed,
+                  "counts": counts_of(listed, sum(r["applies"] == OUT for r in rows.values())),
+                  "outcome": outcome_of(listed, [])})
+    if listing_out:
+        check["records_out"] = True
+    return check
+
+
+def add_up_problems(check):
+    """filters.md § What must add up: the messages, in the table's order."""
+    rows, findings, scope = check["records"], check.get("findings", []), check["scope"]
+    listing_out = check.get("records_out") is True
+    problems = []
+    refs = [r["record"] for r in rows]
+    if refs != sorted(refs) or len(set(refs)) != len(refs):
+        problems.append("records aren't in kind:key order")
+    problems += [f"{r['record']} is out, and records_out isn't set" for r in rows
+                 if r["applies"] == OUT and not listing_out]
+    problems += [f"{r['record']}: scope {r['scope']} is past the last entry" for r in rows
+                 if r.get("scope", 0) >= len(scope) and "check-scope-bound" not in MUTATIONS]
+    for i, entry in enumerate(scope):
+        if "filter" in entry:
+            problems += [f"scope {i}: expects {j} is a filter of {f['type']}, not {entry['filter']['type']}"
+                         for j, f in enumerate(entry.get("expects", [])) if f["type"] != entry["filter"]["type"]]
+    want = counts_of(rows, sum(r["applies"] == OUT for r in rows))
+    for name in COUNTS:
+        if name == "out" and not listing_out:
+            continue
+        if check["counts"][name] != want[name]:
+            problems.append(f"counts.{name} is {check['counts'][name]}, the records give {want[name]}")
+    outcome = outcome_of(rows, findings)
+    if check["outcome"] != outcome:
+        problems.append(f"outcome is {check['outcome']}, the records give {outcome}")
+    first = earliest(rows, findings)
+    if check.get("changes_on") != first:
+        problems.append(f"changes_on is {check.get('changes_on', 'none')}, the records give {first or 'none'}")
+    return problems
+
+
+def rerun_check(check, records):
+    """filters.md § Rerunning a check: [(kind:key or None, message)]."""
+    if not check["judged_by"].get("conditions"):
+        raise Bad("a check judged by a program or a producer can't be rerun by conditions")
+    selections = {}
+    for entry in check["scope"]:
+        if "selection" in entry:
+            ref = entry["selection"]
+            found = [r for r in records.values() if r.get("$type") == ref["type"] and r.get("id") == ref["key"]]
+            if not found or content_hash(found[0]) != ref["sha256"]:
+                raise Bad(f"selection {ref['key']} isn't among the records as the check pinned it")
+            selections[(ref["type"], ref["key"])] = found[0]
+    as_of = check["as_of"]
+    now = judge(check["scope"], records, read_day(as_of["day"]), as_of["zone"], selections)
+    before = {r["record"]: r for r in check["records"]}
+    findings, rows = [], []
+    for ref in sorted(set(before) | {ref for ref, row in now.items() if row["applies"] != OUT}):
+        if ref not in now:
+            findings.append((ref, "no record"))
+            continue
+        was, row = before.get(ref, {"applies": OUT}), now[ref]
+        if "excepted_by" in was and row.get("met") == "no":
+            row = dict(row, excepted_by=was["excepted_by"])
+        rows.append(row)
+        same = was["applies"] == row["applies"] and was.get("met") == row.get("met")
+        if was["applies"] != row["applies"]:
+            findings.append((ref, f"was {was['applies']}, is {row['applies']}"))
+        elif was.get("met") != row.get("met"):
+            findings.append((ref, f"met was {was['met']}, is {row['met']}"))
+        elif same and row.get("met") != "yes" and ref in before and "check-rerun-condition" not in MUTATIONS \
+                and was.get("reason", {}).get("condition") != row.get("reason", {}).get("condition"):
+            findings.append((ref, f"at another condition: {row.get('reason', {}).get('condition')}"))
+    outcome = outcome_of(rows, check.get("findings", []))
+    if outcome != check["outcome"]:
+        findings.append((None, f"outcome was {check['outcome']}, is {outcome}"))
+    return findings
+
+
+RERUN_SHAPES = {"no record": r"no record", "was in, is out": r"was in, is out",
+                "was in, is unknown": r"was in, is unknown", "was out, is in": r"was out, is in",
+                "was unknown, is in": r"was unknown, is in", "met was yes, is no": r"met was yes, is no",
+                "met was no, is yes": r"met was no, is yes", "met was yes, is unknown": r"met was yes, is unknown",
+                "at another condition": r"at another condition: .+", "outcome was": r"outcome was \w+, is \w+",
+                "can't rerun a producer's": r"a check judged by .*", "selection changed": r"selection .* pinned it"}
+ADD_UP_SHAPES = {"order": r"records aren't .*", "records_out": r".+ is out, and records_out isn't set",
+                 "scope": r".+: scope \d+ is past the last entry", "expects": r"scope \d+: expects \d+ is .*",
+                 **{f"counts.{n}": rf"counts\.{n} is .*" for n in COUNTS},
+                 "outcome": r"outcome is .*", "changes_on": r"changes_on is .*"}
+
+
+def check_checks(path, problems):
+    from check_fixtures import load_registry
+    from jsonschema import Draft202012Validator, FormatChecker
+    root = path.parent.parent
+    schema = json.loads((root / "schemas" / "org.legiblerecords.check" / "v1.json").read_text())
+    validator = Draft202012Validator(schema, registry=load_registry(), format_checker=FormatChecker())
+    data = json.loads(path.read_text())
+    if not isinstance(data.get("description"), str):
+        problems.append(f"{path.name}: no description")
+    names, seen = set(), []
+    for i, case in enumerate(data["cases"]):
+        where = f"{path.name} case {i} ({case.get('name')})"
+        name = case.get("name")
+        if not name or name in names:
+            problems.append(f"{where}: missing or duplicate name")
+        names.add(name)
+        kind = "making" if "scope" in case else "rerunning" if "records" in case else "adding up"
+        if not set(case) <= CHECK_CASE[kind] or "expect" not in case:
+            problems.append(f"{where}: a {kind} case has {', '.join(sorted(CHECK_CASE[kind]))}")
+            continue
+        if kind == "making":
+            if "error" not in case["expect"]:
+                for error in validator.iter_errors({**case["expect"], "at": "2026-12-02T00:00:00Z"}):
+                    problems.append(f"{where}: the expected check isn't valid: {error.message}")
+                if add_up_problems(case["expect"]):
+                    problems.append(f"{where}: the expected check doesn't add up: {add_up_problems(case['expect'])}")
+            got = make_check(case)
+            if got != case["expect"]:
+                problems.append(f"{where}: expected {json.dumps(case['expect'])}, the re-check gives {json.dumps(got)}")
+            continue
+        for error in validator.iter_errors(case["check"]):
+            problems.append(f"{where}: the check isn't valid: {error.message}")
+        if kind == "rerunning":
+            want = case["expect"]
+            want = [want["error"]] if isinstance(want, dict) else [(f.get("record"), f["message"]) for f in want]
+            try:
+                got = rerun_check(case["check"], case["records"])
+            except Bad as e:
+                got = [str(e)]
+            seen += [m if isinstance(m, str) else m[1] for m in want]
+        else:
+            want, got = case["expect"], add_up_problems(case["check"])
+            seen += want
+        if got != want:
+            problems.append(f"{where}: expected {want}, the re-check gives {got}")
+    for label, shape in {**RERUN_SHAPES, **ADD_UP_SHAPES}.items():
+        if not any(re.fullmatch(shape, m) for m in seen):
+            problems.append(f"{path.name}: no case for {label}")
+    return len(data["cases"])

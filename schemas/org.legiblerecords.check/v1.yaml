@@ -1,0 +1,116 @@
+type: org.legiblerecords.check
+version: 1
+title: check
+description: One judgement over records, as of a day - what was looked at, whether each record it covered met what was expected, and the outcome (filters.md). Readers show it and never recompute it.
+fields:
+  id: common.slug
+  of?: common.externalRef -- What it is a check of, such as a control, by type, key and content hash.
+  as_of:
+    description: The day it was judged on, in the organization's zone.
+    fields:
+      day: common.date
+      zone: string -- An IANA time zone name, such as America/Los_Angeles.
+  scope:
+    description: What was looked at, each a filter or a selection. A record is covered when any entry picks it.
+    items:
+      fields:
+        filter?: common.filter -- A filter, copied as it ran, even when it came from a named filter.
+        filter_from?: common.externalRef -- The named filter it came from, by type, key and content hash.
+        selection?: common.externalRef -- A selection, by type, key and content hash, when the records were picked by hand or kept from an earlier run.
+        expects?:
+          description: What the entry's records must meet, copied as they ran, each a filter of the entry's type. A record meets them when it is in every one.
+          items: common.filter
+      rules:
+        - one_of(filter, selection)
+        - requires(filter_from, filter)
+  judged_by:
+    description: How the records were judged, which says how far a reader can verify the check.
+    fields:
+      conditions?: boolean -- true when each scope entry's expects judged its records, so anyone with the records can rerun it.
+      program?:
+        description: A program that judged them, which anyone holding it can rerun.
+        fields:
+          id: string
+          version: string
+          sha256: common.sha256
+          runtime: string -- What runs it, such as quickjs-wasm.
+      producer?:
+        description: Code only the producer runs.
+        fields:
+          name: string
+          id?: string
+          version?: string
+    rules:
+      - one_of(conditions, program, producer)
+  records:
+    description: Every record that is in or unknown, and, with records_out, every record that is out, in kind:key order.
+    items:
+      fields:
+        record: /^[a-z][a-z-]*:[a-z0-9]+(-[a-z0-9]+)*$/ -- The record, as kind:key. Not a reference a bundle resolves, so a check can travel without its records.
+        applies: enum(in, out, unknown) -- Whether the scope covers it.
+        met?: enum(yes, no, unknown) -- For a record that is in, whether it met what was expected.
+        scope?: integer(0..) -- The position in scope of the entry whose condition reason gives.
+        reason?:
+          description: Why it is out, unknown, not met or met unknown.
+          fields:
+            condition?: string -- The condition that decided it, as written in a filter, when one did.
+            text?: string -- The producer's words.
+        excepted_by?: common.externalRef -- An exception that covers it not being met.
+        changes_on?: common.date -- The first day its result could change, with these records.
+      rules:
+        - requires(applies = in, met)
+        - requires(met, applies = in)
+        - requires(excepted_by, met = no)
+  findings?:
+    description: Judgements about the records together, not one at a time, such as a count over a limit.
+    items:
+      fields:
+        about: /^[a-z][a-z-]*:[a-z0-9]+(-[a-z0-9]+)*$/[] -- The records it is about, as kind:key.
+        met: enum(yes, no, unknown)
+        text: string -- What was found, in a sentence, such as 7 admins; the limit is 5.
+        excepted_by?: common.externalRef
+        changes_on?: common.date
+      rules:
+        - requires(excepted_by, met = no)
+  counts:
+    description: How many records were in, out and unknown, and how the ones in were judged. They follow from records, except out when records_out isn't set.
+    fields:
+      in: integer(0..)
+      out: integer(0..)
+      unknown: integer(0..)
+      met: integer(0..)
+      not_met: integer(0..) -- Including those excepted.
+      met_unknown: integer(0..)
+      excepted: integer(0..)
+  outcome: enum(met, not_met, unknown) -- not_met when a record or finding isn't met and isn't excepted; otherwise unknown when one is unknown; otherwise met.
+  changes_on?: common.date -- The earliest changes_on of its records and findings.
+  records_out?: boolean -- true when records lists those that are out, too.
+  reason?: string -- Why it was made, in a sentence.
+  by?:
+    description: Who made it.
+    type: common.personMatch
+    stamp: actor
+  at:
+    description: When it was made.
+    type: common.datetime
+    stamp: at
+rules:
+  - unique(records, record)
+examples:
+  - id: mfa-2026-12-02
+    of: { type: org.example.controls.control, key: mfa, sha256: 8f4e2a7c1b3d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7 }
+    as_of: { day: "2026-12-02", zone: America/Los_Angeles }
+    scope:
+      - filter:
+          type: org.example.systems.system
+          where: [status = active, production = true, "level in (confidential, restricted)"]
+        expects:
+          - { type: org.example.systems.system, where: [auth.mfa = required] }
+    judged_by: { conditions: true }
+    records:
+      - { record: "system:analytics-warehouse", applies: unknown, scope: 0, reason: { condition: "level in (confidential, restricted)" } }
+      - { record: "system:billing-db-prod", applies: in, met: "yes" }
+      - { record: "system:hr-suite", applies: in, met: "no", scope: 0, reason: { condition: auth.mfa = required } }
+    counts: { in: 2, out: 3, unknown: 1, met: 1, not_met: 1, met_unknown: 0, excepted: 0 }
+    outcome: not_met
+    at: "2026-12-02T17:14:00Z"
