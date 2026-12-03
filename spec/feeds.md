@@ -87,6 +87,7 @@ A reader refuses an unsigned feed index or an unsigned bundle from a trusted pub
 - `K` is **revoked**, and a signature by it `revoked_key`, when the held set (one accepted on this poll included) marks it revoked or marks its public key revoked under another id, or when the key set served on this poll does either and the reader doesn't hold it. A served set counts for this once it passes step 1 of [records.md § Key sets](records.md#key-sets) (it parses, names the domain it was fetched from and isn't dated too far ahead), whatever the rest of the decision: waiting for approval, `bad_endorsement` or `key_set_rollback`. Every reader honours it, stateless readers included, since a revocation can only reduce trust. A revocation in a set the reader doesn't hold refuses what the key signed on this poll and does nothing else: it clears no stream, moves no watermark, and reports no stream as cleared. A set refused as `bad_key_set` changes nothing.
 - A pinned or approved key for `K` doesn't count either when its public key appears under a **different id** in the held set, or in a key set served on this poll that passes step 1 of [records.md § Key sets](records.md#key-sets) (it parses, names the domain it was fetched from and isn't dated too far ahead): a signature naming `K` is `unknown_key`, beside the rule above for a pin whose bytes differ from the set's entry under the same id. One key has one name. A reader that let the pin stand would label what the key signed `K` while the publisher's set calls it by the other id, and a destination told only a publisher and `K` couldn't link a later revocation of the other id to it. The connection file, or the approval, is out of date or wrong, and a person should fix it. When the set that lists the key under the other id revokes it, the signature is `revoked_key`, as below, rather than `unknown_key`. A `keys.sig` naming such a key is **no endorsement**, exactly like the same-id, different-bytes case above; for an endorsement the alias is looked for in the held set and in the new set being decided, since that set may itself list the bytes under another id. A held set that lists one public key under two ids is `bad_key_set` already, so an anchored `K` can't be made `unknown_key` by a held set that lists its bytes under `K` and another id.
 - If `K`'s `alg` isn't one the reader knows, the signature is `unknown_alg`.
+- If `K`'s `alg` isn't the signature file's `alg`, the signature is `bad_signature`: it can't be `K`'s.
 - Otherwise the reader verifies the signature with `K`'s public key. Public keys are compared by their decoded bytes.
 
 **Approval.** A key set that adds a key without a valid endorsement waits for a person (`needs_approval`). A person approves keys one at a time, and the reader records each approval as a publisher, a key id, an `alg` and a public key. An approved key is an anchor, so once every key a waiting set adds is approved, the set adds no new key: the reader accepts it on its next fetch and holds it. Until then a signature by one of its new keys is `unknown_key`.
@@ -151,7 +152,7 @@ An unsigned bundle from a publisher that isn't trusted is accepted as **unverifi
     }
   },
   "key_sets": { "acme.example": { "$type": "org.legiblerecords.keys", "…": "…" } },
-  "approved": [ { "publisher": "acme.example", "id": "2026-11", "alg": "ed25519", "public_key": "…" } ]
+  "approved": [ { "publisher": "acme.example", "id": "2026-11", "alg": "ml-dsa-65", "public_key": "…" } ]
 }
 ```
 
@@ -212,7 +213,7 @@ A connection file is a record of type [`org.legiblerecords.feed-connection`](../
   "feed": "acme.example/track",
   "location": { "kind": "s3", "endpoint": "https://storage.acme.example", "region": "auto", "bucket": "acme-legible", "prefix": "feeds/track/" },
   "auth": { "method": "s3", "access_key_id_env": "ACME_FEED_KEY_ID", "secret_access_key_env": "ACME_FEED_SECRET" },
-  "keys": [ { "publisher": "acme.example", "id": "2026-11", "alg": "ed25519", "public_key": "<base64url>" } ],
+  "keys": [ { "publisher": "acme.example", "id": "2026-11", "alg": "ml-dsa-65", "public_key": "<base64url>" } ],
   "age_identity_env": "ACME_FEED_AGE_IDENTITY"
 }
 ```
@@ -233,10 +234,10 @@ A reader of a bundle, a feed or a key set returns one of these codes when it ref
 
 | Code | Meaning |
 |---|---|
-| `bad_signature_file` | `manifest.sig` or `feed.sig` isn't the JSON the spec defines, or its `signature` isn't canonical base64url of 64 bytes. |
-| `unknown_alg` | `manifest.sig` or `feed.sig` names an `alg` other than `ed25519`, or names a key whose `alg` the reader doesn't know. |
+| `bad_signature_file` | `manifest.sig` or `feed.sig` isn't the JSON the spec defines, or its `signature` isn't canonical base64url of its `alg`'s length. |
+| `unknown_alg` | `manifest.sig` or `feed.sig` names an `alg` other than `ml-dsa-65` and `ed25519`, or names a key whose `alg` the reader doesn't know. |
 | `unknown_key` | No trusted key has that publisher and id, the reader's sources disagree about it, or it is a pinned or approved key that a key set lists under another id ([§ Trust](#trust)). |
-| `bad_signature` | The signature doesn't verify. |
+| `bad_signature` | The signature doesn't verify, or its `alg` isn't its key's. |
 | `revoked_key` | Signed by a revoked key, whatever the bundle's `published_at`. |
 | `publisher_mismatch` | The signature's publisher isn't the feed's publisher. |
 | `unsigned_from_pinned_publisher` | An unsigned bundle or feed index from a trusted publisher ([§ Trust](#trust)). |
@@ -249,6 +250,6 @@ A reader of a bundle, a feed or a key set returns one of these codes when it ref
 | `wrong_feed` / `wrong_stream` | The signed manifest's `feed.id` or `feed.stream` doesn't match where it was found, or `feed.json`'s `id` isn't the connection's `feed`. |
 | `replay` | `published_at` isn't later than the last accepted one for the stream. |
 | `bad_endorsement` | Any failure of `keys.sig`: it isn't the JSON the spec defines, names another `alg` or publisher, doesn't verify, or is by an anchor that may not endorse. Also a held key set's `publisher` changing. |
-| `needs_approval` | A key set adds a key with no valid endorsement. |
+| `needs_approval` | A key set adds a key with no valid endorsement. An `ed25519` key's `keys.sig` is no endorsement ([records.md § Algorithms](records.md#algorithms)). |
 | `key_set_rollback` | A key set is older than the held one, drops a held key, or clears a held key's retired or revoked date. |
 | `bad_key_set` | A key set doesn't parse or validate, repeats a key id or a public key, has a `public_key` that isn't canonical, has an `updated_at` more than 24 hours after the reader's clock, or names a publisher other than the domain it was fetched from. |

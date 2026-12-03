@@ -1,6 +1,6 @@
 ---
 title: CLI
-lede: Every legible command. The npm package's command has the same ones, except feeds, and adds age encryption.
+lede: Every legible command. The npm package's command has the same ones, except feeds, filters and selections, and adds age encryption.
 ---
 
 ## Schemas and records
@@ -35,6 +35,19 @@ For a published type, give the base of its `$id` with `--base`. Shared names suc
 |---|---|
 | `legible keys new --publisher <domain> --id <id> -o <key.json>` | Makes a signing key and prints its key-set entry |
 | `legible keys sign <keys.json> -k <key.json> -o <keys.sig>` | Endorses a key set |
+
+## Filters and selections
+
+A [filter](/spec/filters/) picks records of one type. A [selection](/spec/filters/#named-filters-and-selections) keeps what one picked, as of a day. The npm package's command doesn't have these yet.
+
+| Command | Does |
+|---|---|
+| `legible filter check -f <filter.json> -s <schema>… [-t <taxonomy.json>…]` | Checks a filter against its type: conditions that parse, fields the type has and lists as filterable, values those fields can hold. Prints problems (exit 1) and warnings |
+| `legible filter run -f <filter.json> --zone <zone> [--as-of <day>] <bundle\|record files\|dir>…` | Runs a filter over records and prints each record of its type as in, out or unknown, with the condition that decided it |
+| `legible selection make -f <filter.json> --id <id> --zone <zone> [--as-of <day>] [--pin] <records>… -o <selection.json>` | Runs a filter and keeps the run as a selection record |
+| `legible selection rerun <selection.json> <records>…` | Reruns a selection's filter as of its own day and zone, and lists what's different (exit 1 when anything is) |
+
+`--zone` is the organization's IANA time zone. `--as-of` is the day `today` means. Without it, `run` and `make` read the clock once, so give it to get the same result again later.
 
 ## Feeds
 

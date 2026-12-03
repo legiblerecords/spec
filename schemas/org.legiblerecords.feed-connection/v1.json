@@ -128,8 +128,9 @@
       "items": {
         "properties": {
           "alg": {
-            "description": "Only ed25519 is defined.",
+            "description": "The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.",
             "examples": [
+              "ml-dsa-65",
               "ed25519"
             ],
             "type": "string"
@@ -140,8 +141,8 @@
             "type": "string"
           },
           "public_key": {
-            "description": "The 32-byte public key, base64url without padding.",
-            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "The public key, base64url without padding, of the length its alg gives (records.md § Algorithms).",
+            "pattern": "^[A-Za-z0-9_-]+$",
             "type": "string"
           },
           "publisher": {

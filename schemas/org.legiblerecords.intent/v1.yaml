@@ -50,10 +50,10 @@ fields:
   sig?:
     description: The producer's signature over the intent, made as intents.md § Signing says.
     fields:
-      alg: known(ed25519) -- The signature algorithm. Only ed25519 is defined.
+      alg: known(ml-dsa-65, ed25519) -- The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.
       publisher: common.domain -- The domain whose key set holds the key.
       key: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id in that key set.
-      signature: /^[A-Za-z0-9_-]{86}$/ -- The 64-byte signature, base64url without padding.
+      signature: /^[A-Za-z0-9_-]+$/ -- The signature, base64url without padding, of the length its alg gives (records.md § Algorithms).
 examples:
   - $type: org.legiblerecords.intent
     version: 1

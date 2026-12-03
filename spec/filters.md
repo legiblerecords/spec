@@ -54,7 +54,11 @@ name      = [A-Za-z_][A-Za-z0-9_-]*
 
 `inner` is a condition inside `->`. It may not step through another reference, on either side of a comparison. Operands are in [§ Comparisons](#comparisons).
 
-Spaces may separate tokens, but may not come before `(` after `any_of`, or before `[]`. `not`, `in`, `contains`, `any`, `under` and the four comparisons are separated from what follows them by a space. `->` has a space on each side.
+Spaces may separate tokens, but may not come before `(` after `any_of`, or before `[]`. `not`, `in`, `contains`, `any`, `under` and the four comparisons are separated from what follows them by a space, and so is an offset's amount from its unit: `1 day`, not `1day`. `->` has a space on each side.
+
+A name takes every character it can. A `-` straight after a name is part of it, so `started_on-1 day` names a field `started_on-1` and doesn't parse: write `started_on - 1 day`. The same goes for `today`: `today-1 day` doesn't parse either.
+
+Two words aren't names where they stand alone. `not` followed by a space always begins `not C`, so a field named `not` can only be tested for being given, as the condition `not`. An operand that is exactly `today` is the as-of day, so a field named `today` can't be on the right of a comparison. `not.a`, `today_review` and `today.x` are paths as usual.
 
 A **value** is read as in rules, the way `enum`'s values are: a value in double quotes is a JSON string, a JSON number is a number, a value starting with `'` or the word `null` is a problem, and anything else is the string as written, trimmed. One thing is added: `true` and `false` are booleans. Write `"true"` for the word. A value ends at a `,` or `)` outside double quotes, or at the end of the condition. `contains any` followed by `(` is the list form, so write `contains "any"` to look for the word.
 

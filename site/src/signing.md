@@ -1,6 +1,6 @@
 ---
 title: Signing and keys
-lede: A publisher signs a bundle's manifest with an ed25519 key. Readers check the signature against keys they trust.
+lede: A publisher signs a bundle's manifest with an ML-DSA-65 key. Readers check the signature against keys they trust.
 ---
 
 ## Signed bundles
@@ -9,7 +9,7 @@ lede: A publisher signs a bundle's manifest with an ed25519 key. Readers check t
 
 ```json
 {
-  "alg": "ed25519",
+  "alg": "ml-dsa-65",
   "publisher": "acme.example",
   "key": "2026-11",
   "signature": "<base64url, no padding>"
@@ -25,6 +25,8 @@ legible-records/v1 manifest\n
 Every kind of signature has its own context (`manifest`, `feed`, `keys`), so a signature of one kind can't be passed off as another. The manifest lists every file's hash, so the signature covers every record and attachment.
 
 A `publisher` is a lowercase domain the signer controls, with no scheme, port or path. An IP address is not a publisher.
+
+`alg` is `ml-dsa-65` (ML-DSA, FIPS 204, post-quantum) for anything signed now. `ed25519` signatures made before still verify, but an `ed25519` key can no longer endorse a key set: see [Moving from Ed25519](#moving-from-ed25519).
 
 ## Key sets
 
@@ -42,8 +44,8 @@ https://<publisher>/.well-known/legible-records/keys.sig   (optional endorsement
   "publisher": "acme.example",
   "updated_at": "2026-11-24T00:00:00Z",
   "keys": [
-    { "id": "2026-11", "alg": "ed25519", "public_key": "<base64url>", "created_at": "2026-11-24T00:00:00Z" },
-    { "id": "2025-06", "alg": "ed25519", "public_key": "<base64url>", "created_at": "2025-06-01T00:00:00Z", "retired_at": "2026-11-24T00:00:00Z" }
+    { "id": "2026-11", "alg": "ml-dsa-65", "public_key": "<base64url>", "created_at": "2026-11-24T00:00:00Z" },
+    { "id": "2025-06", "alg": "ml-dsa-65", "public_key": "<base64url>", "created_at": "2025-06-01T00:00:00Z", "retired_at": "2026-11-24T00:00:00Z" }
   ]
 }
 ```
@@ -52,11 +54,22 @@ Whoever controls the domain controls its key set.
 
 - **Retired** keys were rotated out. What they signed still verifies.
 - **Revoked** keys are compromised. Nothing they signed verifies, at any date, because whoever holds the key can write any date into a manifest.
-- A key set endorsed by a key the reader already trusts is accepted, new keys included.
+- A key set endorsed by an `ml-dsa-65` key the reader already trusts is accepted, new keys included. An `ed25519` key's endorsement counts for nothing.
 - A key set that adds a key with no valid endorsement is `needs_approval`: a person decides.
 - A key set older than the one the reader holds, or one that drops a key or clears a revocation, is `key_set_rollback`.
 
 A publisher without a key set, such as a script in CI, still names a domain it controls. Readers pin its public key in their configuration.
+
+## Moving from Ed25519
+
+Elliptic curves of 256 bits, Curve25519 included, may already be weaker than was thought, and a quantum computer would break them. Whoever could forge an Ed25519 signature could endorse a key of their own, so the first ML-DSA key a publisher adds has to reach its readers another way, once:
+
+1. Make an `ml-dsa-65` key and add it to `keys.json`, beside the Ed25519 keys. Readers that hold the set see it as `needs_approval`.
+2. Send readers the new key by a channel they already trust: a new connection file that pins it, or its public key for a person to approve.
+3. Sign with the new key from then on, and re-sign and republish what should stay.
+4. Revoke the Ed25519 keys, rather than retiring them: whoever can forge a retired key can still sign something that verifies.
+
+After that, rotations are endorsed by the ML-DSA key, as before. The spec's [§ Moving to ML-DSA](/spec/records/#moving-to-ml-dsa) has the detail.
 
 ## Commands
 

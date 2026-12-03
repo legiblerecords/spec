@@ -4,7 +4,11 @@
     python scripts/make_vectors.py           write them under vectors/
     python scripts/make_vectors.py --check   regenerate in memory; fail if a committed file differs
 
-Ed25519 is deterministic, so the output is the same on every run.
+Ed25519 is deterministic. ML-DSA signing as `cryptography` does it is randomized, so
+every ML-DSA signature the vectors use is kept in scripts/ml-dsa-signatures.json, by
+public key and message: a signature is made only when none is kept for that pair, and
+the file is rewritten with exactly the signatures the vectors use. So the output is the
+same on every run, and --check fails if a signature is missing from the file.
 
 TEST_SEEDS are TEST-ONLY private keys: they are published in this repository so
 that every implementation can reproduce the vectors. Never use one to sign
@@ -28,6 +32,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,7 +43,26 @@ TEST_SEEDS = {
     "acme.example/2024-01": bytes(range(64, 96)),
     "other.example/1": bytes(range(96, 128)),
     "acme.example/2027-03": bytes(range(128, 160)),
+    # Ed25519 keys, for what Ed25519 still does (records.md § Algorithms).
+    "acme.example/2025-01": bytes(range(160, 192)),
+    "acme.example/2024-07": bytes(range(192, 224)),
 }
+# Every test key is ML-DSA-65, made from its 32-byte seed (FIPS 204's ξ), except these.
+ED25519_KEYS = {"acme.example/2025-01", "acme.example/2024-07"}
+ED = "acme.example/2025-01"
+ED_OLD = "acme.example/2024-07"
+
+
+def alg_of(name):
+    return "ed25519" if name in ED25519_KEYS else "ml-dsa-65"
+
+
+SIGNATURE_CACHE_PATH = ROOT / "scripts" / "ml-dsa-signatures.json"
+try:
+    SIGNATURE_CACHE = json.loads(SIGNATURE_CACHE_PATH.read_text())
+except FileNotFoundError:
+    SIGNATURE_CACHE = {}
+USED_SIGNATURES = {}
 
 CONTEXTS = {
     "manifest": b"legible-records/v1 manifest\n",
@@ -62,7 +86,9 @@ def non_canonical(text):
 
 
 def private_key(name):
-    return Ed25519PrivateKey.from_private_bytes(TEST_SEEDS[name])
+    if alg_of(name) == "ed25519":
+        return Ed25519PrivateKey.from_private_bytes(TEST_SEEDS[name])
+    return MLDSA65PrivateKey.from_seed_bytes(TEST_SEEDS[name])
 
 
 def public_key(name):
@@ -72,9 +98,25 @@ def public_key(name):
     return b64url(raw)
 
 
+def raw_sign(name, data, fips_context=None):
+    """Sign `data` with the test key `name`; base64url. An ML-DSA signature comes from
+    SIGNATURE_CACHE when one is kept for this key and data, so the output is stable."""
+    key = private_key(name)
+    if alg_of(name) == "ed25519":
+        return b64url(key.sign(data))
+    ctx = fips_context or b""
+    ref = hashlib.sha256(public_key(name).encode() + b"\n" + ctx + b"\n" + data).hexdigest()
+    signature = SIGNATURE_CACHE.get(ref)
+    if signature is None:
+        signature = b64url(key.sign(data, fips_context) if fips_context else key.sign(data))
+        SIGNATURE_CACHE[ref] = signature  # one signature per key and data, even within a run
+    USED_SIGNATURES[ref] = signature
+    return signature
+
+
 def sign(name, context, message):
     """Sign CONTEXTS[context] + message with the test key `name`; base64url."""
-    return b64url(private_key(name).sign(CONTEXTS[context] + message))
+    return raw_sign(name, CONTEXTS[context] + message)
 
 
 def stored_json(value):
@@ -82,15 +124,16 @@ def stored_json(value):
     return (json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def signature_file(name, signature, alg="ed25519"):
+def signature_file(name, signature, alg=None):
     publisher, key = name.split("/", 1)
-    return {"alg": alg, "publisher": publisher, "key": key, "signature": signature}
+    return {"alg": alg or alg_of(name), "publisher": publisher, "key": key, "signature": signature}
 
 
 def sig_case(case_name, context, message, signature_file_, expect, key="acme.example/2026-11"):
     return {
         "name": case_name,
         "context": context,
+        "alg": alg_of(key),
         "public_key": public_key(key),
         "message_b64": b64url(message),
         "signature_file": signature_file_,
@@ -117,7 +160,7 @@ KEYS = stored_json({
     "publisher": "acme.example",
     "keys": [{
         "id": "2026-11",
-        "alg": "ed25519",
+        "alg": "ml-dsa-65",
         "public_key": public_key("acme.example/2026-11"),
         "created_at": "2026-11-24T00:00:00Z",
     }],
@@ -135,7 +178,7 @@ def signatures():
     ]
     good = sign(KEY, "manifest", MANIFEST)
     # Signed over the bare bytes, with no context string in front.
-    bare = b64url(private_key(KEY).sign(MANIFEST))
+    bare = raw_sign(KEY, MANIFEST)
     cases.append(sig_case("no-context-prefix", "manifest", MANIFEST,
                           signature_file(KEY, bare), "bad_signature"))
     # Signed as a feed, checked as a manifest.
@@ -145,6 +188,26 @@ def signatures():
     changed[-2] ^= 0x01
     cases.append(sig_case("one-byte-changed", "manifest", bytes(changed),
                           signature_file(KEY, good), "bad_signature"))
+    # ML-DSA's own FIPS 204 context holding Legible Records' context string, instead of the
+    # string in front of the message: the FIPS 204 context must be empty.
+    in_ctx = raw_sign(KEY, MANIFEST, fips_context=CONTEXTS["manifest"])
+    cases.append(sig_case("ml-dsa-fips-context", "manifest", MANIFEST,
+                          signature_file(KEY, in_ctx), "bad_signature"))
+    # Ed25519 still verifies.
+    ed_good = sign(ED, "manifest", MANIFEST)
+    cases.append(sig_case("ed25519-valid", "manifest", MANIFEST,
+                          signature_file(ED, ed_good), "valid", key=ED))
+    # A signature of one alg against a key of the other: the signature can't be the key's.
+    cases.append(sig_case("ed25519-signature-ml-dsa-key", "manifest", MANIFEST,
+                          signature_file(KEY, ed_good, alg="ed25519"), "bad_signature"))
+    cases.append(sig_case("ml-dsa-signature-ed25519-key", "manifest", MANIFEST,
+                          signature_file(ED, good, alg="ml-dsa-65"), "bad_signature", key=ED))
+    # The length is the signature file's alg's: an Ed25519-sized signature named ml-dsa-65,
+    # and an ML-DSA one named ed25519.
+    cases.append(sig_case("ml-dsa-signature-ed25519-length", "manifest", MANIFEST,
+                          signature_file(KEY, ed_good), "bad_signature_file"))
+    cases.append(sig_case("ed25519-signature-ml-dsa-length", "manifest", MANIFEST,
+                          signature_file(ED, good, alg="ed25519"), "bad_signature_file", key=ED))
     cases.append(sig_case("unknown-alg", "manifest", MANIFEST,
                           signature_file(KEY, good, alg="rsa"), "unknown_alg"))
     cases.append(sig_case("bad-base64", "manifest", MANIFEST,
@@ -152,9 +215,10 @@ def signatures():
     # alg is checked before signature is decoded: another algorithm's signature has another length.
     cases.append(sig_case("unknown-alg-other-length", "manifest", MANIFEST,
                           signature_file(KEY, b64url(bytes(256)), alg="rsa"), "unknown_alg"))
-    # The right 64 bytes, spelled with a nonzero unused bit: one value, one spelling.
+    # The right 64 bytes, spelled with a nonzero unused bit: one value, one spelling. (An
+    # ML-DSA-65 signature, 3,309 bytes, has no unused bits to set.)
     cases.append(sig_case("non-canonical-signature", "manifest", MANIFEST,
-                          signature_file(KEY, non_canonical(good)), "bad_signature_file"))
+                          signature_file(ED, non_canonical(ed_good)), "bad_signature_file", key=ED))
     return {"cases": cases}
 
 
@@ -163,7 +227,7 @@ def key_entry(name, created_at, **ends):
     overrides any other member (id, alg, public_key)."""
     entry = {
         "id": name.split("/", 1)[1],
-        "alg": "ed25519",
+        "alg": alg_of(name),
         "public_key": public_key(name),
         "created_at": created_at,
     }
@@ -188,7 +252,7 @@ def key_set(*entries, publisher="acme.example", updated_at=NEW_AT):
 def pin(name, **override):
     """A pinned key, as a connection file gives it."""
     publisher, key = name.split("/", 1)
-    return dict({"publisher": publisher, "id": key, "alg": "ed25519", "public_key": public_key(name)}, **override)
+    return dict({"publisher": publisher, "id": key, "alg": alg_of(name), "public_key": public_key(name)}, **override)
 
 
 def signer(name):
@@ -331,6 +395,37 @@ def key_set_cases():
     new = key_set(key_entry(*K2026, alg="ml-dsa-44"))
     add("alg-changed-unsigned", prev, [], new, "needs_approval")
 
+    # An ed25519 key is no endorser (records.md § Algorithms): its keys.sig is no endorsement,
+    # held, pinned, or both. Moving to ML-DSA takes a person once (§ Moving to ML-DSA).
+    KED = (ED, "2025-01-01T00:00:00Z")
+    KED_OLD = (ED_OLD, "2024-07-01T00:00:00Z")
+    prev = held(key_entry(*KED))
+    new = key_set(key_entry(*K2026), key_entry(*KED))
+    add("ed25519-endorser-held", prev, [], new, "needs_approval", signer=ED)
+    add("ed25519-endorser-pinned", None, [pin(ED)], new, "needs_approval", signer=ED)
+    add("ed25519-endorser-held-and-pinned", prev, [pin(ED)], new, "needs_approval", signer=ED)
+    # ... and endorses no Ed25519 key either.
+    new = key_set(key_entry(*KED_OLD), key_entry(*KED))
+    add("ed25519-endorser-ed25519-key", prev, [], new, "needs_approval", signer=ED)
+    # With nothing new, an ed25519 keys.sig changes nothing: ending its key's life needs no
+    # endorsement.
+    prev = held(key_entry(*KED), key_entry(*K2026))
+    new = key_set(key_entry(*KED, revoked_at="2026-11-30T00:00:00Z"), key_entry(*K2026))
+    add("ed25519-endorser-no-new-key", prev, [], new, "accepted", signer=ED)
+    # Once the ML-DSA key is held, it endorses the next rotation, ed25519 keys or not.
+    new = key_set(key_entry(*K2027), key_entry(*K2026, **RETIRED_2026), key_entry(*KED))
+    add("ml-dsa-endorser-beside-ed25519", prev, [], new, "accepted", signer=K2026[0])
+    # keys.sig's alg isn't its key's: an Ed25519 signature naming the ML-DSA anchor.
+    prev = held(key_entry(*K2025))
+    new = key_set(key_entry(*K2026), key_entry(*K2025, **RETIRED))
+    add("endorsement-alg-not-the-keys", prev, [], new, "bad_endorsement", signer=K2025[0],
+        alg="ed25519", signature=sign(ED, "keys", stored_json(new)))
+    # A public key of the wrong length for its alg.
+    new = key_set(key_entry(*K2026, public_key=public_key(ED)))
+    add("ml-dsa-key-ed25519-length", None, [], new, "bad_key_set")
+    new = key_set(key_entry(*KED, public_key=public_key(K2026[0])))
+    add("ed25519-key-ml-dsa-length", None, [], new, "bad_key_set")
+
     # Refused in step 1, before anything else.
     new = key_set(key_entry(*K2026), key_entry(*K2026, id="2026-11b"))
     add("same-key-two-ids", None, [pin(K2025[0])], new, "bad_key_set")
@@ -362,7 +457,8 @@ def key_set_cases():
         elif signer_:
             signed = how.get("signed_bytes", stored)
             files[base + "keys.sig"] = stored_json(signature_file(
-                signer_, sign(signer_, how.get("context", "keys"), signed), alg=how.get("alg", "ed25519")))
+                signer_, how.get("signature") or sign(signer_, how.get("context", "keys"), signed),
+                alg=how.get("alg")))
     return files
 
 
@@ -489,10 +585,13 @@ def bundle_cases():
     cases = []
 
     def add(name, trust, expect, expected_publisher="acme.example", signer=None, mutate=None,
-            files=None, published_at=BUNDLE_PUBLISHED_AT, now=None, repeated=(), entries=None, **extra):
+            files=None, published_at=BUNDLE_PUBLISHED_AT, now=None, repeated=(), entries=None,
+            signed_by=None, **extra):
         files = dict(bundle_files() if files is None else files)
         manifest = bundle_manifest(files, published_at, entries, **extra)
-        sig = signature_file(signer, sign(signer, "manifest", manifest)) if signer else None
+        # signed_by: the key that really signs, under signer's name and with its own alg.
+        by = signed_by or signer
+        sig = signature_file(signer, sign(by, "manifest", manifest), alg=alg_of(by)) if signer else None
         entries = dict(files)
         entries["manifest.json"] = mutate(manifest) if mutate else manifest
         if sig:
@@ -512,6 +611,11 @@ def bundle_cases():
     # Revoked after published_at: a revoked key's dates mean nothing, so it is still refused.
     revoked = key_set(key_entry(*K2026, revoked_at="2026-12-01T00:00:00Z"))
     add("signed-revoked-backdated", trust(revoked), {"error": "revoked_key"}, signer=K2026[0])
+    # An Ed25519 signature still verifies (records.md § Algorithms).
+    add("signed-ed25519", trust(key_set(key_entry(ED, "2025-01-01T00:00:00Z"))),
+        {"status": "verified", "publisher": "acme.example", "key": "2025-01"}, signer=ED)
+    # An Ed25519 signature naming the ML-DSA key 2026-11: its alg isn't its key's.
+    add("sig-alg-not-the-keys", trust(active), {"error": "bad_signature"}, signer=K2026[0], signed_by=ED)
     add("unsigned", trust(), {"status": "unverified"}, expected_publisher=None)
     add("unsigned-pinned-publisher", trust(pins=[pin(K2026[0])]),
         {"error": "unsigned_from_pinned_publisher"})
@@ -713,7 +817,7 @@ def feed_connection(pinned=True):
         "auth": {"method": "bearer", "token_env": "ACME_FEED_TOKEN"},
     }
     if pinned:
-        connection["keys"] = [dict(pin(K2026[0]), alg="ed25519")]
+        connection["keys"] = [pin(K2026[0])]
     return connection
 
 
@@ -1136,6 +1240,7 @@ def intent_signature_cases():
     changed_app = {**good, "produced_by": {"app": "outpost/other", "build": "12"}}
     changed_op = {**good, "ops": [{**good["ops"][0], "previous": record_hash(ROSTER)}]}
     no_provenance = {k: v for k, v in base.items() if k not in PROVENANCE}
+    ed_good = sign_intent(base, key=ED)
     cases = [
         ("valid", good, "valid"),
         # A body added after signing: the signed line leaves bodies out.
@@ -1148,11 +1253,16 @@ def intent_signature_cases():
         ("signed-over-stored-json", sign_intent(base, line=stored_json(base)), "bad_signature"),
         ("signed-as-manifest", sign_intent(base, context="manifest"), "bad_signature"),
         ("unknown-alg", {**good, "sig": {**good["sig"], "alg": "rsa"}}, "unknown_alg"),
-        ("non-canonical-signature", {**good, "sig": {**good["sig"], "signature": non_canonical(good["sig"]["signature"])}},
-         "bad_signature_file"),
+        # An Ed25519 producer's intent still verifies.
+        ("ed25519-valid", ed_good, "valid", ED),
+        # The right 64 bytes, spelled with a nonzero unused bit (an ML-DSA-65 signature has
+        # no unused bits).
+        ("non-canonical-signature", {**ed_good, "sig": {**ed_good["sig"], "signature": non_canonical(ed_good["sig"]["signature"])}},
+         "bad_signature_file", ED),
     ]
-    return [{"name": n, "intent": i, "public_key": public_key(INTENT_KEY),
-             "signed_line": signed_line(i).decode(), "expect": e} for n, i, e in cases]
+    cases = [c if len(c) == 4 else (*c, INTENT_KEY) for c in cases]
+    return [{"name": n, "intent": i, "alg": alg_of(k), "public_key": public_key(k),
+             "signed_line": signed_line(i).decode(), "expect": e} for n, i, e, k in cases]
 
 
 def intent_body_cases():
@@ -1261,6 +1371,15 @@ def main(argv):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+    # Exactly the ML-DSA signatures the vectors use (see the docstring).
+    cache = render(dict(sorted(USED_SIGNATURES.items()))).encode("utf-8")
+    if check:
+        if not SIGNATURE_CACHE_PATH.exists() or SIGNATURE_CACHE_PATH.read_bytes() != cache:
+            print("FAIL scripts/ml-dsa-signatures.json is missing a signature or holds an unused one; "
+                  "run python scripts/make_vectors.py")
+            stale.append("../scripts/ml-dsa-signatures.json")
+    else:
+        SIGNATURE_CACHE_PATH.write_bytes(cache)
     if check:
         # A generated directory must hold nothing that isn't generated.
         for tree in sorted({n.split("/", 1)[0] for n in files if "/" in n}):
