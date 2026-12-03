@@ -712,8 +712,8 @@ def check_selections(path, problems):
 
 # Checks (filters.md § Checks) -------------------------------------------------------------
 
-CHECK_CASE = {"making": {"name", "scope", "expects", "as_of", "records", "id", "of", "records_out", "expect"},
-              "rerunning": {"name", "check", "records", "expect"},
+CHECK_CASE = {"running": {"name", "scope", "expects", "as_of", "records", "id", "of", "records_out", "expect"},
+              "verifying": {"name", "check", "records", "expect"},
               "adding up": {"name", "check", "expect"}}
 MET = {IN: "yes", OUT: "no", UNKNOWN: "unknown"}
 COUNTS = ("in", "out", "unknown", "met", "not_met", "met_unknown", "excepted")
@@ -745,7 +745,7 @@ def entry_results(entry, records, day, zone, selections):
 
 
 def judge(scope, records, day, zone, selections):
-    """Each record of the scope's types, by kind:key: its row, as § Making a check writes it."""
+    """Each record of the scope's types, by kind:key: its row, as § Running a check writes it."""
     applies = [entry_results(e, records, day, zone, selections) for e in scope]
     expects = [[entry_results({"filter": f}, records, day, zone, selections) for f in e.get("expects", [])]
                for e in scope]
@@ -805,8 +805,8 @@ def pin(record):
     return {"type": record["$type"], "key": record["id"], "sha256": content_hash(record)}
 
 
-def make_check(case):
-    """filters.md § Making a check, without the stamped at and by; or {error} when no check is written."""
+def run_check(case):
+    """filters.md § Running a check, without the stamped at and by; or {error} when no check is written."""
     as_of = case["as_of"]
     scope, selections = [], {}
     for given in case["scope"]:
@@ -872,10 +872,10 @@ def add_up_problems(check):
     return problems
 
 
-def rerun_check(check, records):
-    """filters.md § Rerunning a check: [(kind:key or None, message)]."""
+def verify_check(check, records):
+    """filters.md § Verifying a check: [(kind:key or None, message)]."""
     if not check["judged_by"].get("conditions"):
-        raise Bad("a check judged by a program or a producer can't be rerun by conditions")
+        raise Bad("a check judged by a program or a producer can't be verified by conditions")
     selections = {}
     for entry in check["scope"]:
         if "selection" in entry:
@@ -901,7 +901,7 @@ def rerun_check(check, records):
             findings.append((ref, f"was {was['applies']}, is {row['applies']}"))
         elif was.get("met") != row.get("met"):
             findings.append((ref, f"met was {was['met']}, is {row['met']}"))
-        elif same and row.get("met") != "yes" and ref in before and "check-rerun-condition" not in MUTATIONS \
+        elif same and row.get("met") != "yes" and ref in before and "check-verify-condition" not in MUTATIONS \
                 and was.get("reason", {}).get("condition") != row.get("reason", {}).get("condition"):
             findings.append((ref, f"at another condition: {row.get('reason', {}).get('condition')}"))
     outcome = outcome_of(rows, check.get("findings", []))
@@ -910,12 +910,12 @@ def rerun_check(check, records):
     return findings
 
 
-RERUN_SHAPES = {"no record": r"no record", "was in, is out": r"was in, is out",
+VERIFY_SHAPES = {"no record": r"no record", "was in, is out": r"was in, is out",
                 "was in, is unknown": r"was in, is unknown", "was out, is in": r"was out, is in",
                 "was unknown, is in": r"was unknown, is in", "met was yes, is no": r"met was yes, is no",
                 "met was no, is yes": r"met was no, is yes", "met was yes, is unknown": r"met was yes, is unknown",
                 "at another condition": r"at another condition: .+", "outcome was": r"outcome was \w+, is \w+",
-                "can't rerun a producer's": r"a check judged by .*", "selection changed": r"selection .* pinned it"}
+                "can't verify a producer's": r"a check judged by .*", "selection changed": r"selection .* pinned it"}
 ADD_UP_SHAPES = {"order": r"records aren't .*", "records_out": r".+ is out, and records_out isn't set",
                  "scope": r".+: scope \d+ is past the last entry", "expects": r"scope \d+: expects \d+ is .*",
                  **{f"counts.{n}": rf"counts\.{n} is .*" for n in COUNTS},
@@ -938,27 +938,27 @@ def check_checks(path, problems):
         if not name or name in names:
             problems.append(f"{where}: missing or duplicate name")
         names.add(name)
-        kind = "making" if "scope" in case else "rerunning" if "records" in case else "adding up"
+        kind = "running" if "scope" in case else "verifying" if "records" in case else "adding up"
         if not set(case) <= CHECK_CASE[kind] or "expect" not in case:
             problems.append(f"{where}: a {kind} case has {', '.join(sorted(CHECK_CASE[kind]))}")
             continue
-        if kind == "making":
+        if kind == "running":
             if "error" not in case["expect"]:
                 for error in validator.iter_errors({**case["expect"], "at": "2026-12-02T00:00:00Z"}):
                     problems.append(f"{where}: the expected check isn't valid: {error.message}")
                 if add_up_problems(case["expect"]):
                     problems.append(f"{where}: the expected check doesn't add up: {add_up_problems(case['expect'])}")
-            got = make_check(case)
+            got = run_check(case)
             if got != case["expect"]:
                 problems.append(f"{where}: expected {json.dumps(case['expect'])}, the re-check gives {json.dumps(got)}")
             continue
         for error in validator.iter_errors(case["check"]):
             problems.append(f"{where}: the check isn't valid: {error.message}")
-        if kind == "rerunning":
+        if kind == "verifying":
             want = case["expect"]
             want = [want["error"]] if isinstance(want, dict) else [(f.get("record"), f["message"]) for f in want]
             try:
-                got = rerun_check(case["check"], case["records"])
+                got = verify_check(case["check"], case["records"])
             except Bad as e:
                 got = [str(e)]
             seen += [m if isinstance(m, str) else m[1] for m in want]
@@ -967,7 +967,7 @@ def check_checks(path, problems):
             seen += want
         if got != want:
             problems.append(f"{where}: expected {want}, the re-check gives {got}")
-    for label, shape in {**RERUN_SHAPES, **ADD_UP_SHAPES}.items():
+    for label, shape in {**VERIFY_SHAPES, **ADD_UP_SHAPES}.items():
         if not any(re.fullmatch(shape, m) for m in seen):
             problems.append(f"{path.name}: no case for {label}")
     return len(data["cases"])

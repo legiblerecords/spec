@@ -332,7 +332,7 @@ A **check** is one judgement over records, as of a day: what was looked at, whet
 | `of` | What it is a check of, such as a control, by type, key and content hash. |
 | `as_of` | The `day` and `zone` it was judged on. |
 | `scope` | What was looked at. Each entry is a `filter`, copied as it ran (with `filter_from` when it came from a named filter), or a `selection`, by type, key and content hash. Each entry may carry `expects`: filters of the entry's type, copied as they ran, that its records must meet. |
-| `judged_by` | How the records were judged: `conditions` when each entry's `expects` judged them, so anyone with the records can rerun the check; a `program`, which anyone holding it can rerun; or a `producer`, whose code only it runs. |
+| `judged_by` | How the records were judged: `conditions` when each entry's `expects` judged them, so anyone with the records can verify the check; a `program`, which anyone holding it can run again; or a `producer`, whose code only it runs. |
 | `records` | Each record in or unknown, and, with `records_out`, each record out, as `kind:key`, in that order. Each has `applies` (`in`, `out` or `unknown`); for one that is in, `met` (`yes`, `no` or `unknown`); and, for any but in and met, a `reason`: the `condition` that decided it, as written, and the `scope` entry it is in. It may have `excepted_by`, an exception that covers it not being met, and `changes_on`, the first day its result could change with these records. |
 | `findings` | Judgements about the records together, such as "7 admins; the limit is 5": the records it is `about`, whether it is `met`, and its `text`. |
 | `counts` | `in`, `out`, `unknown`, and of those in, `met`, `not_met`, `met_unknown` and `excepted`. |
@@ -342,7 +342,7 @@ A **check** is one judgement over records, as of a day: what was looked at, whet
 | `by`, `at` | Stamped ([records.md § Stamped fields](records.md#stamped-fields)). |
 
 - A record is covered when any scope entry picks it. Records are `kind:key` and not references a bundle resolves, so a check can travel without its records.
-- Readers show a check. They don't recompute it. A check judged by `conditions` can be rerun by anyone with the records (§ Rerunning a check); one judged by a `program` by anyone holding it; one judged by a `producer` only there. A reader says which.
+- Readers show a check. They don't recompute it. A check judged by `conditions` can be verified by anyone with the records (§ Verifying a check); one judged by a `program` by anyone holding it; one judged by a `producer` only there. A reader says which.
 - `reason.condition` is a condition's text, so a reader can put it in its own words. `reason.text` is the producer's words, which a program gives in place of a condition.
 - A check of people or accounts holds personal data, as a selection of them does. Its reasons keep [§ Filterable fields](#filterable-fields)' rule.
 
@@ -370,9 +370,9 @@ A check's `counts`, `outcome` and `changes_on` follow from its rows, and a reade
 | An outcome the rule above doesn't give | `outcome is <x>, the records give <y>` |
 | A `changes_on` that isn't the earliest of the rows', or one given when no row has one, or none given when one does | `changes_on is <x>, the records give <y>`, with `none` for absent |
 
-### Making a check
+### Running a check
 
-A tool that judges records by conditions writes a check from the scope (filters, named filters and selections), the `expects` filters, the records, the as-of day and zone, and, when it is a check of something, that record:
+A tool that runs a check judges records by conditions, and writes the check from the scope (filters, named filters and selections), the `expects` filters, the records, the as-of day and zone, and, when it is a check of something, that record:
 
 - Each `expects` filter goes to every scope entry of its type: a filter's `type`, or a selection's. One whose type no entry has is an error, `no scope entry is of <type>`, and no check is written.
 - `scope`: each entry, as for a selection's filter (`filter`, and `filter_from` from a named filter), or a selection as `selection`: its `$type`, its `id` as `key`, and its content hash as `sha256`. Then its `expects`, in the order given, left out when it has none.
@@ -385,9 +385,9 @@ A tool that judges records by conditions writes a check from the scope (filters,
 - `counts`, `outcome` and, when a row has one, `changes_on`, as § What must add up gives them. `out` counts every record of the scope's types that is out, listed or not.
 - `at` and `by` are stamped, as for a selection.
 
-### Rerunning a check
+### Verifying a check
 
-A check judged by `conditions` can be made again from its own `scope`, `expects`, day and zone, over the records given, and compared with what it says. A selection in its scope is looked up among the records by its type and key; one that isn't there, or whose content hash is different, means the check can't be rerun: `selection <key> isn't among the records as the check pinned it`. A check judged by a `program` or a `producer` can't be rerun by conditions: `a check judged by a program or a producer can't be rerun by conditions`.
+A check judged by `conditions` can be verified against records: it is run again from its own `scope`, `expects`, day and zone, over the records given, and compared with what it says. Given the records it was made from, a check with no findings is verified. A selection in its scope is looked up among the records by its type and key; one that isn't there, or whose content hash is different, means the check can't be verified: `selection <key> isn't among the records as the check pinned it`. A check judged by a `program` or a `producer` can't be verified by conditions: `a check judged by a program or a producer can't be verified by conditions`.
 
 Each difference is a finding, a record's `kind:key` and a message, in `kind:key` order, and for one record in the order of the table. A finding about the whole check comes last, with no record.
 
@@ -417,6 +417,6 @@ Every implementation passes the evaluation cases. A checker passes the checking 
 
 [vectors/checks.json](../vectors/checks.json) holds three kinds of case:
 
-- **Making:** `scope`, a list whose entries are each a `filter`, a `named_filter` or a `selection` record; `expects`, a list of filters; `as_of`; `records`; the check's `id`; optionally `of`, the record it is a check of; and `records_out`. `expect` is the check, without its stamped `at` and `by`, or `{error}` when no check is written.
-- **Rerunning:** `check` and `records`. `expect` is the findings, each `record` (absent for the whole check) and `message`, or `{error}` when the check can't be rerun.
+- **Running:** `scope`, a list whose entries are each a `filter`, a `named_filter` or a `selection` record; `expects`, a list of filters; `as_of`; `records`; the check's `id`; optionally `of`, the record it is a check of; and `records_out`. `expect` is the check, without its stamped `at` and `by`, or `{error}` when no check is written.
+- **Verifying:** `check` and `records`. `expect` is the findings, each `record` (absent for the whole check) and `message`, or `{error}` when the check can't be verified.
 - **Adding up:** `check`. `expect` is the problems' messages, in order.

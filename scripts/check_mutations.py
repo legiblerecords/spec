@@ -54,7 +54,7 @@ MUTATIONS = {
     "check-excepted-not-met": "a record not met counts against the outcome even with excepted_by",
     "check-unknown-counts-met": "counts.met includes the records whose met is unknown",
     "check-scope-bound": "a row's scope past the last entry isn't a problem",
-    "check-rerun-condition": "a rerun doesn't report a result decided by another condition",
+    "check-verify-condition": "verifying doesn't report a result decided by another condition",
     "filter-follow-missing-out": "a reference to a record that isn't among the inputs is out, not unknown",
 }
 

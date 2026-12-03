@@ -26,9 +26,9 @@ fields:
   judged_by:
     description: How the records were judged, which says how far a reader can verify the check.
     fields:
-      conditions?: boolean -- true when each scope entry's expects judged its records, so anyone with the records can rerun it.
+      conditions?: boolean -- true when each scope entry's expects judged its records, so anyone with the records can verify it.
       program?:
-        description: A program that judged them, which anyone holding it can rerun.
+        description: A program that judged them, which anyone holding it can run again.
         fields:
           id: string
           version: string
