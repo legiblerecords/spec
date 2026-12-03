@@ -138,7 +138,8 @@ A checker takes a filter, the target type's expanded schema, the schemas of the 
 | Problem | Message |
 |---|---|
 | No schema for the filter's `type` | `no type <type>` |
-| A condition that doesn't fit the grammar | `bad condition` |
+| A condition that doesn't fit the grammar, but would with spaces around a `-` (below) | `bad condition: write spaces around - in an offset` |
+| Any other condition that doesn't fit the grammar | `bad condition` |
 | A step of a path that isn't a field where it points | `no field <name>` |
 | A `[]` step on a field that isn't a list | `<name> isn't a list` |
 | A value compared with a path the type's `x-filterable` doesn't list | `<path> isn't filterable` |
@@ -156,6 +157,8 @@ A checker takes a filter, the target type's expanded schema, the schemas of the 
 A field's kind is read from its expanded schema as rules read it ([schema language § The shapes](schema-language.md#the-shapes)). A date is a `$ref` to `common.date` or `"format": "date"`; a datetime is `common.datetime` or `"format": "date-time"`; a number is `"type": "integer"` or `"number"`. A path is followed through `properties`, `items`, and `$ref`s to the type's own `$defs` and `org.legiblerecords.common`.
 
 A value outside an open list, one that `known(…)` expands to, is a warning and not a problem, since open lists grow: `<value> isn't a known <path>`.
+
+A name takes a `-` that follows it ([schema language § Conditions](schema-language.md#conditions)), so an offset written without spaces, such as `end_date-1 day` or `today-1 day`, doesn't parse. A condition that doesn't parse gets the longer message when it would parse with a space on each side of every `-` that comes straight after a letter, a digit or `_` and straight before a digit, outside double quotes. Otherwise it gets `bad condition`. Both messages begin `bad condition`, so a reader can tell that a condition doesn't parse from that alone.
 
 ## Worked examples
 

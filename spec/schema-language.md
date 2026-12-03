@@ -182,7 +182,7 @@ name      = [A-Za-z_][A-Za-z0-9_-]*
 
 Spaces may separate tokens, but may not come before `(` after a call's name or `any_of`, or before `[]`. `not`, `in`, `contains`, `any`, `under` and the four comparisons are separated from what follows them by a space, and so is an offset's amount from its unit: `1 day`, not `1day`. `->` has a space on each side.
 
-A name takes every character it can. A `-` straight after a name is part of it, so `started_on-1 day` names a field `started_on-1` and doesn't parse: write `started_on - 1 day`. The same goes for `today`: `today-1 day` doesn't parse either.
+A name takes every character it can. A `-` straight after a name is part of it, so `started_on-1 day` names a field `started_on-1` and doesn't parse: write `started_on - 1 day`. The same goes for `today`: `today-1 day` doesn't parse either. A filter's checker says so ([filters.md § Checking a filter](filters.md#checking-a-filter)).
 
 Two words aren't names where they stand alone. `not` followed by a space always begins `not C`, so a field named `not` can only be tested for being given, as the condition `not`. In a filter, an operand that is exactly `today` is the as-of day, so a field named `today` can't be on the right of a comparison. `not.a`, `today_review` and `today.x` are paths as usual.
 
