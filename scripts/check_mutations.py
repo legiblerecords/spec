@@ -48,8 +48,14 @@ MUTATIONS = {
     "selection-pin-provenance": "a member's pin hashes the record with produced_by and source",
     "selection-condition-normalized": "an unknown record's condition has its spaces collapsed, not kept as written",
     "selection-empty-unknown": "a selection with no unknown records writes unknown as an empty list",
-    "selection-rerun-condition": "a rerun doesn't report an unknown record that is unknown by another condition",
-    "selection-new-unknown": "a rerun doesn't report a record that wasn't selected and is now unknown",
+    "selection-verify-condition": "verifying doesn't report an unknown record that is unknown by another condition",
+    "selection-new-unknown": "verifying doesn't report a record that wasn't selected and is now unknown",
+    "check-expects-first-entry": "an expects filter goes to the first scope entry of its type, not every one",
+    "check-unknown-is-out": "a record no entry has in and one has unknown is out, not unknown",
+    "check-excepted-not-met": "a record not met counts against the outcome even with excepted_by",
+    "check-unknown-counts-met": "counts.met includes the records whose met is unknown",
+    "check-scope-bound": "a row's scope past the last entry isn't a problem",
+    "check-verify-condition": "verifying doesn't report a result decided by another condition",
     "filter-follow-missing-out": "a reference to a record that isn't among the inputs is out, not unknown",
 }
 

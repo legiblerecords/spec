@@ -1,0 +1,72 @@
+{
+  "$type": "org.legiblerecords.check",
+  "as_of": {
+    "day": "2026-12-02",
+    "zone": "America/Los_Angeles"
+  },
+  "at": "2026-12-02T17:20:00Z",
+  "counts": {
+    "excepted": 0,
+    "in": 2,
+    "met": 1,
+    "met_unknown": 0,
+    "not_met": 1,
+    "out": 4,
+    "unknown": 1
+  },
+  "id": "mfa-2026-12-02",
+  "judged_by": {
+    "conditions": true
+  },
+  "of": {
+    "key": "mfa-on-sensitive-systems",
+    "sha256": "ef289a7cc6683d474b1a9e1960fb9b60bdff1cd8cd0672696ac77ab683d69f79",
+    "type": "org.example.controls.control"
+  },
+  "outcome": "not_met",
+  "records": [
+    {
+      "applies": "unknown",
+      "reason": {
+        "condition": "level in (confidential, restricted)"
+      },
+      "record": "system:analytics-warehouse",
+      "scope": 0
+    },
+    {
+      "applies": "in",
+      "record": "system:billing-db-prod"
+    },
+    {
+      "applies": "in",
+      "met": "no",
+      "reason": {
+        "condition": "auth.mfa = required"
+      },
+      "record": "system:hr-suite",
+      "scope": 0
+    }
+  ],
+  "scope": [
+    {
+      "expects": [
+        {
+          "type": "org.example.systems.system",
+          "where": [
+            "auth.mfa = required"
+          ]
+        }
+      ],
+      "filter": {
+        "type": "org.example.systems.system",
+        "where": [
+          "status = active",
+          "production = true",
+          "exposure in (internet-facing, authenticated)",
+          "level in (confidential, restricted)"
+        ]
+      }
+    }
+  ],
+  "version": 1
+}
