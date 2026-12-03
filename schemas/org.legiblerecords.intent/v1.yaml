@@ -53,7 +53,7 @@ fields:
       alg: known(ml-dsa-65, ed25519) -- The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.
       publisher: common.domain -- The domain whose key set holds the key.
       key: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id in that key set.
-      signature: /^[A-Za-z0-9_-]+$/ -- The signature, base64url without padding, of the length its alg gives (records.md § Algorithms).
+      signature: string -- The signature, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that v1 stays compatible; one that isn't is bad_signature_file.
 examples:
   - $type: org.legiblerecords.intent
     version: 1

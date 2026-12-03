@@ -43,8 +43,7 @@
             "type": "string"
           },
           "public_key": {
-            "description": "The public key, base64url without padding, of the length its alg gives (records.md § Algorithms).",
-            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The public key, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that v1 stays compatible; a set with a key that isn't one is bad_key_set (records.md § Key sets).",
             "type": "string"
           },
           "retired_at": {
