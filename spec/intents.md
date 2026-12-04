@@ -29,7 +29,7 @@ Each op is `put` (the record was written, creating or replacing it), `remove` (i
 - `previous` is the content hash of the record the op replaced or removed. A put without it created the record. A redact has none.
 - `body` is an attachment holding the record as written, when the intent travels with its records' contents (as in an export). The attachment's bytes are the record's canonical line ([records.md § Record sets](records.md#record-sets)) followed by `\n`. Only a put has one.
 - A reader that has a body parses it, computes its content hash and compares it with the op's `sha256`. A mismatch is `bad_intent_body`.
-- A body can be left out of a copy that keeps the intent, for instance because the record was redacted. The op's hash still says exactly what was written, and the intent's signature still verifies, since it covers the op without the body (§ Signing).
+- A body can be left out of a copy that keeps the intent, for instance because the record was redacted. The op's hash still says exactly what was written, and the intent's signature and its place in the log still verify, since both leave bodies out (§ Signing, § The log).
 
 ### Redaction
 
@@ -57,7 +57,7 @@ followed by the **signed line**: the intent's canonical line ([records.md § Rec
 
 ## The log
 
-A producer that keeps a log of its intents numbers them. `log.seq` is the intent's number, one more than the intent before it; `log.prev` is that intent's [content hash](records.md#content-lines) (which covers its `sig`, and not its `produced_by` or `source`); `log.generation` changes when the producer restores its log from a copy.
+A producer that keeps a log of its intents numbers them. `log.seq` is the intent's number, one more than the intent before it; `log.prev` is that intent's [content hash](records.md#content-lines) taken with `body` removed from every op, as the signed line is (so it covers its `sig`, and not its `produced_by`, its `source` or any body: an intent's place in the log doesn't change when a copy adds or leaves out bodies); `log.generation` changes when the producer restores its log from a copy.
 
 A reader that follows a log keeps the last intent it accepted, and for the next one:
 

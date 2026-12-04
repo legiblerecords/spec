@@ -1320,6 +1320,20 @@ def intent_log_cases():
         [{"outcome": "accepted", "lost": [4, 5]}])
     unknown = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9006", seq=4, prev="00" * 32, generation="g2"))
     add("new-generation-unknown-prev", one_to_five, [unknown], [{"outcome": "log_rewrite"}])
+    # A log's prev leaves bodies out, as the signed line does: the same chain read with each
+    # put's body attached follows, and a prev taken over an intent with its body is a rewrite.
+    def with_body(i):
+        out = json.loads(json.dumps(i))
+        for op in out["ops"]:
+            if op["op"] == "put":
+                op["body"] = {"sha256": hashlib.sha256(body_bytes(ROSTER)).hexdigest(),
+                              "name": "current.json", "media_type": "application/json"}
+        return out
+    add("bodies-attached", [with_body(x) for x in one_to_five[:2]], [with_body(one_to_five[2])],
+        [{"outcome": "accepted"}])
+    over_body = sign_intent(intent("01je4m7x2q9v8k3t6r5b0n9007", seq=3, prev=h(with_body(one_to_five[1])),
+                                   generation="g1"))
+    add("prev-over-body", [with_body(x) for x in one_to_five[:2]], [over_body], [{"outcome": "log_rewrite"}])
     return cases
 
 
