@@ -1195,8 +1195,13 @@ def intent_signed_line(intent):
 
 
 def intent_hash(intent):
-    """An intent's content hash, which log.prev names (records.md § Content lines)."""
-    return hashlib.sha256(canonical(without_provenance(intent)).encode("utf-8")).hexdigest()
+    """An intent's content hash, which log.prev names: records.md § Content lines, taken with body
+    removed from every op (intents.md § The log)."""
+    bare = dict(intent)
+    if isinstance(bare.get("ops"), list):
+        bare["ops"] = [{k: v for k, v in op.items() if k != "body"} if isinstance(op, dict) else op
+                       for op in bare["ops"]]
+    return hashlib.sha256(canonical(without_provenance(bare)).encode("utf-8")).hexdigest()
 
 
 def body_outcome(op, body):
