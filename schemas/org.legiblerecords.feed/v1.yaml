@@ -7,6 +7,7 @@ fields:
   publisher: common.domain -- The domain that publishes the feed, and the first part of its id.
   audience: string -- Who the feed is for, for people to read. Not enforced; the credential is.
   updated_at: common.datetime -- When the publisher wrote this index. A reader refuses one earlier than the last it accepted.
+  expires_at?: common.datetime -- When this index stops being current, unless the publisher has signed a newer one. A reader refuses an index once its clock reaches this, so a feed held back from it is noticed. Later than updated_at.
   streams:
     description: The feed's streams. Each has exactly one current bundle.
     items:

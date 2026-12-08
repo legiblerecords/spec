@@ -1,0 +1,11 @@
+{
+  "$type": "org.legiblerecords.feed",
+  "version": 1,
+  "comment": "expires_at is a date-time with an offset, not a duration.",
+  "id": "acme.example/track",
+  "publisher": "acme.example",
+  "audience": "Monorail, for Track",
+  "updated_at": "2026-11-24T10:00:00Z",
+  "expires_at": "P14D",
+  "streams": []
+}

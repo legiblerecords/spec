@@ -31,6 +31,7 @@ The feed index is a record of type [`org.legiblerecords.feed`](../schemas/org.le
   "publisher": "acme.example",
   "audience": "Monorail, for Track",
   "updated_at": "2026-11-24T10:00:00Z",
+  "expires_at": "2026-12-08T10:00:00Z",
   "streams": [
     {
       "id": "policy-acknowledgments",
@@ -47,6 +48,7 @@ The feed index is a record of type [`org.legiblerecords.feed`](../schemas/org.le
 - `id` is `<publisher>/<slug>`, a [`common.feedId`](../schemas/org.legiblerecords.common/v1.yaml): a [publisher](records.md#publication-fields), `/`, and a `common.slug`. It is stable for the feed's life, and it is what a signed bundle's `feed.id` must match. `publisher` is the domain `id` starts with.
 - `audience` is for people: who the feed is for. It isn't enforced; the credential is.
 - `updated_at` is when the publisher wrote this index. A reader refuses one more than 24 hours after its own clock (`bad_feed`).
+- `expires_at`, optional, is when this index stops being current. It must be later than `updated_at` (`bad_feed`). A reader refuses an index once its clock reaches `expires_at` (`expired_feed`), so that a feed held back at an old index is noticed ([§ Expiry](#expiry)). Without it, the index never expires.
 - A stream's `id` is a slug, unique in the feed. `record_types` lists the `$type`s the stream carries, so a reader can decide where it goes before fetching it. Several streams may list the same type, such as alerts from two scanners in streams of their own.
 - `bundle` is the bundle's path from the feed's base, `bundles/<sha256>.zip`, or `.zip.age` for an encrypted feed. `sha256` is of the file as stored (the ciphertext, for an encrypted feed), so a reader can check the download before opening it.
 - `published_at` is the bundle's, and must be the same instant as its manifest's `published_at` (`bad_bundle`).
@@ -58,8 +60,19 @@ The feed index is a record of type [`org.legiblerecords.feed`](../schemas/org.le
 1. Write the new bundle to `bundles/<sha256>.zip` (or `.zip.age`). Paths are named by content, so this never overwrites anything.
 2. Write `feed.json`, and `feed.sig`, pointing at it, with `updated_at` and the stream's `published_at` later than before. A bundle in a feed has `published_at` and `feed` in its manifest ([§ Publication fields](records.md#publication-fields)).
 3. Delete a bundle that no stream points at only after a grace period of at least one hour, so a reader partway through a poll still finds it.
+4. A publisher that sets `expires_at` writes and signs `feed.json` again before it passes, with a later `updated_at` and `expires_at`, even when no stream has changed.
 
-A publisher that removes a record at its source republishes the stream without it. A stream with no records left is republished as a bundle with none, its `record_types` still in `complete`, and stays in `feed.json`: that is how a reader learns they were all removed. A publisher that withdraws a stream removes it from `feed.json`, and a reader forgets a withdrawn stream rather than removing its records (step 9 of [§ Reading a feed](#reading-a-feed)), so withdrawing isn't a way to empty one. Neither can recall copies readers already took; that is what a reader's redaction is for.
+A publisher that removes a record at its source republishes the stream without it. A stream with no records left is republished as a bundle with none, its `record_types` still in `complete`, and stays in `feed.json`: that is how a reader learns they were all removed. A publisher that withdraws a stream removes it from `feed.json`, and a reader forgets a withdrawn stream rather than removing its records (step 10 of [§ Reading a feed](#reading-a-feed)), so withdrawing isn't a way to empty one. Neither can recall copies readers already took; that is what a reader's redaction is for.
+
+## Expiry
+
+Signatures and replay floors stop anyone who controls the server from changing a feed or putting an old one back. They don't stop them from **freezing** it: serving the last index a reader accepted, and the bundles it names, for ever. Each poll then looks unchanged, and a reader never learns of a newer bundle, such as a release that fixes a vulnerability. A key set doesn't help, since the server can keep serving that unchanged too.
+
+`expires_at` bounds how long that can go unnoticed. The publisher signs the index again before it expires, whether or not anything changed ([§ Publishing](#publishing)); a reader refuses an index whose `expires_at` its clock has reached, and reports `expired_feed` on every poll until it accepts a newer one, an unchanged index included (step 3 of [§ Reading a feed](#reading-a-feed)). An attacker can't move `expires_at` without the publisher's key, because `feed.sig` covers it.
+
+Expiry stops updates and nothing else. Like any refused index, an expired one changes nothing the reader holds: every stream's last accepted bundle stays current. What to do about a feed that stays expired is the destination's policy, as it is for a feed that can't be reached; a person should be told, since the publisher may have stopped publishing or something may be keeping its updates away.
+
+How far ahead to set `expires_at` is the publisher's choice, weighed between two costs. The shorter the window, the sooner a reader notices a frozen feed; but the index has to be signed again within it, and any key in a publisher's key set can sign bundles as well as indexes, so re-signing by machine puts a key that can sign anything on that machine. A window long enough for a person to re-sign with a key kept offline is the usual answer: for instance, signing every week with `expires_at` two weeks ahead, so that one missed week isn't an outage. Clocks differ, which is why a reader allows 24 hours for timestamps ahead of its own ([§ Reading a feed](#reading-a-feed)); a window shorter than a few days risks a reader whose clock runs fast refusing an index that is still fresh.
 
 ## Trust
 
@@ -94,7 +107,7 @@ A reader refuses an unsigned feed index or an unsigned bundle from a trusted pub
 
 **A held revocation clears what the key signed.** A reader with state records the signer (`publisher` and `key`, or none when unsigned) of each stream's last accepted bundle, and of the last accepted index ([§ Reader state](#reader-state)). When the key set it holds, including one it accepts on this poll, revokes a key, the reader, on that poll and before it checks the index:
 
-- for every stream whose last accepted bundle that key signed, drops the stream's `sha256` and signer, keeps its `published_at`, and reports the stream as `revoked_key`. The stream isn't fetched again on this poll. On the next one it has no `sha256` to match, so it is fetched and checked anew, and the publisher can re-sign and republish what should stay. The republished bundle needs a `published_at` later than the one readers hold, because readers keep it as a replay floor and refuse an equal or earlier one as `replay` (step 12);
+- for every stream whose last accepted bundle that key signed, drops the stream's `sha256` and signer, keeps its `published_at`, and reports the stream as `revoked_key`. The stream isn't fetched again on this poll. On the next one it has no `sha256` to match, so it is fetched and checked anew, and the publisher can re-sign and republish what should stay. The republished bundle needs a `published_at` later than the one readers hold, because readers keep it as a replay floor and refuse an equal or earlier one as `replay` (step 13);
 - drops the index's signer if that key signed the last accepted index, and keeps its `updated_at` as the watermark;
 - drops its ETag if it cleared anything, so the next poll fetches `feed.json` again.
 
@@ -119,20 +132,21 @@ A reader polls the feed. How often is its own choice; it should poll no more tha
 
 **The index.** A refused index changes nothing more: the reader keeps the rest of its state and every other stream's last accepted bundle stays current.
 
-3. Fetch `feed.json` (or `feed.json.age`), with `If-None-Match` when the source gives ETags. Unchanged: the poll is done. If both `feed.json` and `feed.json.age` are present, refuse the feed: `plain_and_encrypted`.
+3. Fetch `feed.json` (or `feed.json.age`), with `If-None-Match` when the source gives ETags. Unchanged: the poll is done, but if the last accepted index has an `expires_at` the reader's clock has reached, it reports `expired_feed` ([§ Expiry](#expiry)). If both `feed.json` and `feed.json.age` are present, refuse the feed: `plain_and_encrypted`.
 4. If `feed.sig` is present, check it over the stored bytes with the `feed` context, in the order of [records.md § Reading a signed bundle](records.md#reading-a-signed-bundle): the signature file (`bad_signature_file`), `alg` (`unknown_alg`), that it names the feed's publisher, the domain the connection's `feed` starts with (`publisher_mismatch`), the key (`unknown_key`, `revoked_key`, `unknown_alg`), and then the signature (`bad_signature`). If it is absent and the reader trusts the feed's publisher ([§ Trust](#trust)), refuse the index: `unsigned_from_pinned_publisher`.
-5. Decrypt an encrypted index. Then, for every index, plain or decrypted: it must parse as JSON and be a valid [`org.legiblerecords.feed`](../schemas/org.legiblerecords.feed/v1.yaml), no stream `id` may appear twice, every entry's `bundle` must be `bundles/<its sha256>.zip` in a plain feed or `bundles/<its sha256>.zip.age` in an encrypted one, and `updated_at` may be no more than 24 hours after the reader's clock (`bad_feed`).
+5. Decrypt an encrypted index. Then, for every index, plain or decrypted: it must parse as JSON and be a valid [`org.legiblerecords.feed`](../schemas/org.legiblerecords.feed/v1.yaml), no stream `id` may appear twice, every entry's `bundle` must be `bundles/<its sha256>.zip` in a plain feed or `bundles/<its sha256>.zip.age` in an encrypted one, `updated_at` may be no more than 24 hours after the reader's clock, and `expires_at`, when present, must be later than `updated_at` (`bad_feed`).
 6. The index's `id` must be the connection's `feed`, and its `publisher` the domain that `id` starts with (`wrong_feed`).
 7. A reader with state refuses an `updated_at` earlier than the last one it accepted (`stale_feed`). An equal one is not stale.
+8. Every reader, stateless or not, refuses an index with an `expires_at` that its clock has reached: one equal to the clock is expired (`expired_feed`).
 
 **Each stream.** A failure in one stream doesn't stop the others: the reader reports it and tries again next poll, and the stream's last accepted bundle stays current. A stream reported `revoked_key` in step 2 isn't checked again on this poll.
 
-8. A stream whose `sha256` is the last one accepted for it is **unchanged**, and isn't fetched.
-9. A stream in the reader's state that the index doesn't list is **withdrawn**, and the reader forgets it. What the reader does with what it delivered is its own policy.
-10. Otherwise fetch the bundle and check its SHA-256 against `feed.json` (`download_mismatch`). Decrypt it if it is encrypted, read its zip's entry names, check its signature as in [records.md § Reading a signed bundle](records.md#reading-a-signed-bundle), with the feed's publisher as the publisher it must name, and then check it as a bundle (`bad_bundle`). The signature is checked before the bundle's own checks, as for any signed bundle. An unsigned bundle from a trusted publisher is `unsigned_from_pinned_publisher`.
-11. Every bundle in a feed, signed or not, must have `published_at` in its manifest (`missing_published_at`), and it must be the same instant as the index entry's `published_at` (`bad_bundle`). A signed bundle's `feed.id` and `feed.stream` must be the feed's `id` and the stream's `id` (`wrong_feed`, `wrong_stream`). This stops one stream's bundle being served as another's, or another feed's as this one's.
-12. A reader with state refuses a signed bundle whose `published_at` isn't later than the last accepted one for the stream, which a revocation that cleared the stream keeps (`replay`). An equal `published_at` is a replay. This stops an old signed bundle being put back.
-13. Otherwise the bundle is **accepted**, and becomes the stream's current bundle. The reader records its `sha256`, its `published_at` and its signer, and passes the bundle to its destination with that `published_at`.
+9. A stream whose `sha256` is the last one accepted for it is **unchanged**, and isn't fetched.
+10. A stream in the reader's state that the index doesn't list is **withdrawn**, and the reader forgets it. What the reader does with what it delivered is its own policy.
+11. Otherwise fetch the bundle and check its SHA-256 against `feed.json` (`download_mismatch`). Decrypt it if it is encrypted, read its zip's entry names, check its signature as in [records.md § Reading a signed bundle](records.md#reading-a-signed-bundle), with the feed's publisher as the publisher it must name, and then check it as a bundle (`bad_bundle`). The signature is checked before the bundle's own checks, as for any signed bundle. An unsigned bundle from a trusted publisher is `unsigned_from_pinned_publisher`.
+12. Every bundle in a feed, signed or not, must have `published_at` in its manifest (`missing_published_at`), and it must be the same instant as the index entry's `published_at` (`bad_bundle`). A signed bundle's `feed.id` and `feed.stream` must be the feed's `id` and the stream's `id` (`wrong_feed`, `wrong_stream`). This stops one stream's bundle being served as another's, or another feed's as this one's.
+13. A reader with state refuses a signed bundle whose `published_at` isn't later than the last accepted one for the stream, which a revocation that cleared the stream keeps (`replay`). An equal `published_at` is a replay. This stops an old signed bundle being put back.
+14. Otherwise the bundle is **accepted**, and becomes the stream's current bundle. The reader records its `sha256`, its `published_at` and its signer, and passes the bundle to its destination with that `published_at`.
 
 Timestamps are parsed and compared as instants, not as text: `2026-11-24T11:00:00+01:00` and `2026-11-24T10:00:00Z` are equal. They are [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) date-times with an offset (`Z` or `±hh:mm`), and anything else is refused like any value that doesn't validate. A reader refuses a timestamp more than 24 hours after its own clock: a key set's `updated_at` (`bad_key_set`), a feed index's `updated_at` (`bad_feed`) and a bundle's `published_at` (`bad_bundle`). Otherwise one signature with a far-future date would set a watermark that refuses every genuine key set, index or bundle after it; the 24 hours allow for clocks that differ.
 
@@ -143,6 +157,7 @@ An unsigned bundle from a publisher that isn't trusted is accepted as **unverifi
 ```json
 {
   "feed_updated_at": "2026-11-24T10:00:00Z",
+  "feed_expires_at": null,
   "feed_signer": { "publisher": "acme.example", "key": "2026-11" },
   "streams": {
     "policy-acknowledgments": {
@@ -156,7 +171,7 @@ An unsigned bundle from a publisher that isn't trusted is accepted as **unverifi
 }
 ```
 
-`feed_signer` and each stream's `signer` are `null` when what they were accepted from was unsigned, or when a revocation cleared them; a stream a revocation cleared also has `sha256` `null`, and keeps its `published_at`. `approved` entries carry `alg`, like pins. The keys a reader trusts are the connection's pins, the key set it is served on the poll once it accepts it ([§ Trust](#trust)), and with state also the held key sets and the keys a person approved; a served set it doesn't hold counts only for its revocations. Encrypted feeds have no vectors here, because age output is random; implementations test them themselves. The `stateless-replay` vector asserts only that the old bundle is accepted; that it is delivered with its older `published_at`, for the destination to refuse, is for an implementation's own tests.
+`feed_expires_at` is the last accepted index's `expires_at`, or `null` when it has none. `feed_signer` and each stream's `signer` are `null` when what they were accepted from was unsigned, or when a revocation cleared them; a stream a revocation cleared also has `sha256` `null`, and keeps its `published_at`. `approved` entries carry `alg`, like pins. The keys a reader trusts are the connection's pins, the key set it is served on the poll once it accepts it ([§ Trust](#trust)), and with state also the held key sets and the keys a person approved; a served set it doesn't hold counts only for its revocations. Encrypted feeds have no vectors here, because age output is random; implementations test them themselves. The `stateless-replay` vector asserts only that the old bundle is accepted; that it is delivered with its older `published_at`, for the destination to refuse, is for an implementation's own tests.
 
 ## Reader state
 
@@ -165,6 +180,7 @@ The checks above compare against what the reader accepted before. The spec says 
 | State | For | Per |
 |---|---|---|
 | `updated_at` of the last accepted `feed.json`, and its signer | refusing an older feed index; knowing whether a revoked key signed it | feed |
+| `expires_at` of the last accepted `feed.json` | reporting `expired_feed` when the index is unchanged | feed |
 | each stream's last accepted `sha256`, `published_at` and signer | fetching only what changed, refusing replays, noticing withdrawn streams, clearing what a revoked key signed | stream |
 | the last accepted [key set](records.md#key-sets), and keys a person approved (each with publisher, id, `alg` and public key) | checking `keys.sig` on rotation without asking twice | publisher |
 | ETag (optional) | skipping an unchanged `feed.json` | feed |
@@ -175,7 +191,7 @@ The checks above compare against what the reader accepted before. The spec says 
 - A stream is in the reader's state from when a bundle for it is accepted until it is withdrawn. A revocation that clears it keeps it there, with only its `published_at`. **Withdrawn** is decided against these streams: one in the state that the index no longer lists.
 - State changes only when something is accepted, or when a revocation in the held set clears what a key signed ([§ Trust](#trust)): a refused index leaves the rest of it as it was, a refused stream leaves that stream's, and a revocation in a set the reader doesn't hold leaves all of it.
 
-**A stateless reader** is allowed when what it delivers to performs the history checks instead. It skips the `stale_feed` and `replay` checks, fetches and checks every stream on every run (hash, bundle, signature, `feed.id` and `feed.stream`), and passes along, with each bundle it delivers, the bundle's `published_at`, `sha256` and signer (`publisher`, key id and public key) and the index's `updated_at` and list of stream ids, and the revocations it honoured, each with the revoked key's `publisher`, id and public key ([§ Trust](#trust)). Its destination then does what a reader with state would: it refuses an index whose `updated_at` is earlier than the last it accepted, and marks nothing withdrawn from one; it ignores an unchanged hash; it refuses a bundle whose `published_at` is older than the one it holds, or equal to it with a different `sha256`, which is a replay; and it marks withdrawn the streams a newer index no longer lists. When the reader reports a key revoked by a set it holds (one it accepted on that run), the destination clears what that key signed, matching the revocation to each signer it holds by `publisher` and public key bytes, as a reader with state does, keeping its `published_at` and `updated_at` floors; a revocation from a set the reader doesn't hold changes nothing there ([§ Trust](#trust)). Without the index's `updated_at`, an old index that is genuinely signed would get current streams marked withdrawn. A stateless reader's anchors come only from its connection file: it accepts a rotated key set when `keys.sig` is by a pinned key that the new set doesn't revoke ([§ Key sets](records.md#key-sets)), and anything else waits for a person to update the connection file. It still fetches the key set on every run, and honours the revocations in it as [§ Trust](#trust) says.
+**A stateless reader** is allowed when what it delivers to performs the history checks instead. It skips the `stale_feed` and `replay` checks, fetches and checks every stream on every run (hash, bundle, signature, `feed.id` and `feed.stream`), and passes along, with each bundle it delivers, the bundle's `published_at`, `sha256` and signer (`publisher`, key id and public key) and the index's `updated_at`, `expires_at` and list of stream ids, and the revocations it honoured, each with the revoked key's `publisher`, id and public key ([§ Trust](#trust)). Its destination then does what a reader with state would: it refuses an index whose `updated_at` is earlier than the last it accepted, and marks nothing withdrawn from one; it ignores an unchanged hash; it refuses a bundle whose `published_at` is older than the one it holds, or equal to it with a different `sha256`, which is a replay; and it marks withdrawn the streams a newer index no longer lists. When the reader reports a key revoked by a set it holds (one it accepted on that run), the destination clears what that key signed, matching the revocation to each signer it holds by `publisher` and public key bytes, as a reader with state does, keeping its `published_at` and `updated_at` floors; a revocation from a set the reader doesn't hold changes nothing there ([§ Trust](#trust)). Without the index's `updated_at`, an old index that is genuinely signed would get current streams marked withdrawn. A stateless reader refuses an expired index itself (step 8), but it can't tell an unchanged index from a new one, so it is the destination that reports a feed whose newest index it holds has expired with no newer one accepted. A stateless reader's anchors come only from its connection file: it accepts a rotated key set when `keys.sig` is by a pinned key that the new set doesn't revoke ([§ Key sets](records.md#key-sets)), and anything else waits for a person to update the connection file. It still fetches the key set on every run, and honours the revocations in it as [§ Trust](#trust) says.
 
 ## Encrypted feeds
 
@@ -242,8 +258,9 @@ A reader of a bundle, a feed or a key set returns one of these codes when it ref
 | `publisher_mismatch` | The signature's publisher isn't the feed's publisher. |
 | `unsigned_from_pinned_publisher` | An unsigned bundle or feed index from a trusted publisher ([§ Trust](#trust)). |
 | `stale_feed` | `feed.json` `updated_at` is earlier than the last one accepted. |
+| `expired_feed` | The reader's clock has reached the feed index's `expires_at`: the one served, or, when it is unchanged, the last one accepted. |
 | `plain_and_encrypted` | Both `feed.json` and `feed.json.age` are present. |
-| `bad_feed` | A feed index doesn't parse or isn't a valid feed, repeats a stream id, lists a `bundle` path that isn't `bundles/<its sha256>.zip` (`.zip.age` in an encrypted feed), or has an `updated_at` more than 24 hours after the reader's clock. |
+| `bad_feed` | A feed index doesn't parse or isn't a valid feed, repeats a stream id, lists a `bundle` path that isn't `bundles/<its sha256>.zip` (`.zip.age` in an encrypted feed), has an `updated_at` more than 24 hours after the reader's clock, or has an `expires_at` that isn't later than its `updated_at`. |
 | `download_mismatch` | A bundle file's SHA-256 isn't the one `feed.json` gives. |
 | `bad_bundle` | The bundle fails the bundle checks: zip entry names, hashes, file list or references; its `published_at` is more than 24 hours after the reader's clock; or, in a feed, its `published_at` isn't the index entry's. |
 | `missing_published_at` | A bundle in a feed, signed or not, has no `published_at`. |

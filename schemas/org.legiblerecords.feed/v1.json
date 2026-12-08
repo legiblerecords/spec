@@ -32,6 +32,10 @@
       "description": "Who the feed is for, for people to read. Not enforced; the credential is.",
       "type": "string"
     },
+    "expires_at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When this index stops being current, unless the publisher has signed a newer one. A reader refuses an index once its clock reaches this, so a feed held back from it is noticed. Later than updated_at."
+    },
     "id": {
       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/feedId",
       "description": "The feed's id, <publisher>/<slug>, stable for the feed's life. A signed bundle's feed.id must match it."

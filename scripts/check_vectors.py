@@ -79,6 +79,7 @@ B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 # LEGIBLE_VECTORS_MUTATION=<name>[,<name>…] turns a check off, so that scripts/check_mutations.py
 # can show the vectors catch its absence: feed-sig-verify, manifest-sig-verify, zip-names,
 # future-skew, served-key-set, revocation-clears, forget-unaccepted, revocation-drops-floors,
+# feed-expiry, expires-after-updated,
 # intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev, and the
 # filter-* mutations in check_filters.py.
 MUTATIONS = set(filter(None, os.environ.get("LEGIBLE_VECTORS_MUTATION", "").split(",")))
@@ -940,7 +941,8 @@ class VectorProblem(Exception):
 def feed_index_problem(index_bytes, validator, now):
     """True when a plain feed index is bad_feed (feeds.md § Reading a feed, step 5): not JSON,
     not a valid feed, a repeated stream id, a bundle path that isn't bundles/<its
-    sha256>.zip, or an updated_at too far ahead of the reader's clock."""
+    sha256>.zip, an updated_at too far ahead of the reader's clock, or an expires_at
+    that isn't later than updated_at."""
     try:
         feed = json.loads(index_bytes)
     except ValueError:
@@ -955,6 +957,9 @@ def feed_index_problem(index_bytes, validator, now):
     try:
         for s in feed["streams"]:
             instant(s["published_at"])
+        if "expires_at" in feed and "expires-after-updated" not in MUTATIONS and \
+                instant(feed["expires_at"]) <= instant(feed["updated_at"]):
+            return True
         return too_far_ahead(feed["updated_at"], now)
     except ValueError:
         return True
@@ -1035,15 +1040,19 @@ def feed_outcome(case, files, served, validators):
     if state is not None and state["feed_updated_at"] is not None and \
             instant(feed["updated_at"]) < instant(state["feed_updated_at"]):
         return refused("stale_feed")
+    # 8. Not expired, for every reader: a clock at expires_at has reached it.
+    if "expires_at" in feed and "feed-expiry" not in MUTATIONS and now >= instant(feed["expires_at"]):
+        return refused("expired_feed")
     result["index"] = "ok"
     if state is not None:
         state["feed_updated_at"] = feed["updated_at"]
+        state["feed_expires_at"] = feed.get("expires_at")
         state["feed_signer"] = ({"publisher": got["publisher"], "key": got["key"]}
                                 if got["status"] == "verified" else None)
 
     held_streams = dict(state["streams"]) if state is not None else {}
     listed = {s["id"]: s for s in feed["streams"]}
-    for sid in held_streams:  # 9. Withdrawn: in the state, not in the index.
+    for sid in held_streams:  # 10. Withdrawn: in the state, not in the index.
         if sid not in listed and sid not in result["streams"]:
             result["streams"][sid] = "withdrawn"
             del state["streams"][sid]
@@ -1053,14 +1062,14 @@ def feed_outcome(case, files, served, validators):
         outcome, signer = stream_outcome(stream, held_streams.get(sid), files, feed["id"], trust,
                                          publisher, trusted, now)
         result["streams"][sid] = outcome
-        if outcome == "accepted" and state is not None:  # 13. Recorded.
+        if outcome == "accepted" and state is not None:  # 14. Recorded.
             state["streams"][sid] = {"sha256": stream["sha256"], "published_at": stream["published_at"],
                                      "signer": signer}
     return result, state
 
 
 def stream_outcome(stream, held, files, feed_id, trust, publisher, trusted, now):
-    """One stream of a feed, steps 8 and 10 to 13: (accepted, signer), or (unchanged or an
+    """One stream of a feed, steps 9 and 11 to 14: (accepted, signer), or (unchanged or an
     outcome code, None). A stream a revocation cleared has no sha256, so it is never unchanged."""
     outcome = stream_check(stream, held, files, feed_id, trust, publisher, trusted, now)
     if isinstance(outcome, dict):
@@ -1070,9 +1079,9 @@ def stream_outcome(stream, held, files, feed_id, trust, publisher, trusted, now)
 
 def stream_check(stream, held, files, feed_id, trust, publisher, trusted, now):
     """stream_outcome's checks: {"signer": ...} when accepted, else the outcome."""
-    if held is not None and held["sha256"] == stream["sha256"]:  # 8.
+    if held is not None and held["sha256"] == stream["sha256"]:  # 9.
         return "unchanged"
-    data = files.get(stream["bundle"])  # 10.
+    data = files.get(stream["bundle"])  # 11.
     if data is None:
         raise VectorProblem(f"stream {stream['id']}: {stream['bundle']} is missing from the vector")
     if hashlib.sha256(data).hexdigest() != stream["sha256"]:
@@ -1084,7 +1093,7 @@ def stream_check(stream, held, files, feed_id, trust, publisher, trusted, now):
     if "error" in got:
         return got["error"]
     manifest = json.loads(entries["manifest.json"])
-    if "published_at" not in manifest:  # 11. Signed or not.
+    if "published_at" not in manifest:  # 12. Signed or not.
         return "missing_published_at"
     if instant(manifest["published_at"]) != instant(stream["published_at"]):
         return "bad_bundle"
@@ -1094,10 +1103,10 @@ def stream_check(stream, held, files, feed_id, trust, publisher, trusted, now):
             return "wrong_feed"
         if place.get("stream") != stream["id"]:
             return "wrong_stream"
-        # 12. Replay, against the floor a revocation keeps too.
+        # 13. Replay, against the floor a revocation keeps too.
         if held is not None and instant(manifest["published_at"]) <= instant(held["published_at"]):
             return "replay"
-        return {"signer": {"publisher": got["publisher"], "key": got["key"]}}  # 13.
+        return {"signer": {"publisher": got["publisher"], "key": got["key"]}}  # 14.
     return {"signer": None}
 
 
@@ -1105,8 +1114,8 @@ def state_problem(state):
     """Why a feed case's reader state isn't in the vectors' format, or None."""
     if state is None:
         return None
-    if set(state) != {"feed_updated_at", "feed_signer", "streams", "key_sets", "approved"}:
-        return "state holds feed_updated_at, feed_signer, streams, key_sets and approved"
+    if set(state) != {"feed_updated_at", "feed_expires_at", "feed_signer", "streams", "key_sets", "approved"}:
+        return "state holds feed_updated_at, feed_expires_at, feed_signer, streams, key_sets and approved"
     signers = [state["feed_signer"]] + [s.get("signer", "missing") for s in state["streams"].values()]
     if any(s is not None and (not isinstance(s, dict) or set(s) != {"publisher", "key"}) for s in signers):
         return "feed_signer and every stream's signer are {publisher, key} or null"

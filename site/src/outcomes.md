@@ -26,8 +26,9 @@ lede: A reader of a bundle, a feed or a key set returns one of these codes when 
 
 | Code | Meaning |
 |---|---|
-| `bad_feed` | The index doesn't parse, isn't valid, repeats a stream, or is dated in the future |
+| `bad_feed` | The index doesn't parse, isn't valid, repeats a stream, is dated in the future, or expires no later than it was written |
 | `stale_feed` | The index is older than the last one accepted |
+| `expired_feed` | The index's `expires_at` has passed: the publisher hasn't re-signed it, or someone is holding back a newer one |
 | `plain_and_encrypted` | Both `feed.json` and `feed.json.age` are present |
 | `download_mismatch` | A bundle's SHA-256 isn't the one the index gives |
 | `wrong_feed` / `wrong_stream` | The bundle was published for a different feed or stream |

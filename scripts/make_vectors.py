@@ -822,7 +822,7 @@ def feed_connection(pinned=True):
 
 
 def feed_dir(streams, updated_at, signer=K2026[0], extra=None, contents=None, paths=None, raw_index=None,
-             published=None, feed_id=FEED_ID, tamper_index=None):
+             published=None, feed_id=FEED_ID, tamper_index=None, expires_at=None):
     """The files at a feed's base URL, as {path: bytes}.
 
     `streams` is a list of (stream id, bundle zip bytes). `contents` replaces what is
@@ -830,7 +830,8 @@ def feed_dir(streams, updated_at, signer=K2026[0], extra=None, contents=None, pa
     `bundle` path an entry gives; `published` ({position: published_at}) replaces the
     `published_at` an entry gives (by default its manifest's); `raw_index` replaces
     feed.json's bytes, and is signed like them; `tamper_index` changes feed.json's bytes
-    after they are signed; `extra` adds files beside feed.json.
+    after they are signed; `extra` adds files beside feed.json; `expires_at`, when given,
+    is the index's.
     """
     listed, files = [], {}
     for position, (stream, data) in enumerate(streams):
@@ -848,15 +849,17 @@ def feed_dir(streams, updated_at, signer=K2026[0], extra=None, contents=None, pa
             "published_at": published_at,
         })
     files.update(contents or {})
-    index = stored_json({
+    index = {
         "$type": "org.legiblerecords.feed",
         "version": 1,
         "id": feed_id,
         "publisher": "acme.example",
         "audience": "Monorail, for Track",
         "updated_at": updated_at,
-        "streams": listed,
-    })
+    }
+    if expires_at is not None:
+        index["expires_at"] = expires_at
+    index = stored_json(dict(index, streams=listed))
     if raw_index is not None:
         index = raw_index
     files["feed.json"] = index
@@ -882,11 +885,14 @@ def bundle_signer(data):
     return {"publisher": sig["publisher"], "key": sig["key"]}
 
 
-def reader_state(bundles, updated_at=FEED_HELD, feed_signer=K2026[0], held_keys=None, approved=()):
+def reader_state(bundles, updated_at=FEED_HELD, feed_signer=K2026[0], held_keys=None, approved=(),
+                 expires_at=None):
     """What a reader holds after accepting `bundles` ({stream: zip bytes}) in a feed at
-    `updated_at`, signed by `feed_signer`; `held_keys` is the acme.example key set it holds."""
+    `updated_at`, expiring at `expires_at`, signed by `feed_signer`; `held_keys` is the
+    acme.example key set it holds."""
     return {
         "feed_updated_at": updated_at,
+        "feed_expires_at": expires_at,
         "feed_signer": signer(feed_signer),
         "streams": {
             stream: {
@@ -1023,6 +1029,27 @@ def feed_cases():
     future = feed_bundle(s0, "2026-12-02T00:00:01Z")
     add("bundle-future-published-at", None, feed_dir([(s0, future)] + current[1:], FEED_NEW),
         "ok", every("accepted", **{s0: "bad_bundle"}))
+
+    # Expiry (feeds.md § Expiry). The reader's clock is 2026-12-01T00:00:00Z unless a case says.
+    later, past = "2026-12-08T11:00:00Z", "2026-11-30T11:00:00Z"
+    state = reader_state(held)
+    add("expires-later-recorded", state, feed_dir(current, FEED_NEW, expires_at=later),
+        "ok", every("unchanged"), after=reader_state(held, updated_at=FEED_NEW, expires_at=later))
+    # A newer bundle in an expired index isn't taken: the index is refused, and nothing moves.
+    expired = feed_dir([(s0, newer[s0])] + current[1:], FEED_NEW, expires_at=past)
+    add("expired-index", state, expired, "expired_feed", {}, after=state)
+    add("expired-index-stateless", None, expired, "expired_feed", {})
+    # The clock at expires_at, written with another offset: expired.
+    add("expires-at-clock", None, feed_dir(current, FEED_NEW, expires_at="2026-11-30T12:00:00+01:00"),
+        "expired_feed", {}, now=past)
+    add("expires-one-second-after-clock", None, feed_dir(current, FEED_NEW, expires_at="2026-11-30T11:00:01Z"),
+        "ok", every("accepted"), now=past)
+    # expires_at not later than updated_at is a bad index, found before it is found expired.
+    add("expires-before-updated-at", None, feed_dir(current, FEED_NEW, expires_at=FEED_HELD), "bad_feed", {})
+    add("expires-at-updated-at", None, feed_dir(current, FEED_NEW, expires_at="2026-11-24T12:00:00+01:00"),
+        "bad_feed", {}, now=FEED_NEW)
+    # Stale is found before expired.
+    add("stale-and-expired", state, feed_dir(current, FEED_OLD, expires_at=past), "stale_feed", {}, after=state)
 
     # The key set the publisher serves on this poll.
     with_2027 = key_set(key_entry(*K2027), key_entry(*K2026))

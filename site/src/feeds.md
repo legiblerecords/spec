@@ -26,6 +26,7 @@ bundles/<sha256>.zip.age
   "publisher": "acme.example",
   "audience": "Monorail, for Track",
   "updated_at": "2026-11-24T10:00:00Z",
+  "expires_at": "2026-12-08T10:00:00Z",
   "streams": [
     {
       "id": "policy-acknowledgments",
@@ -41,11 +42,14 @@ bundles/<sha256>.zip.age
 
 A publisher that serves a key set or signs its bundles must sign its feed, so a stream that vanishes was withdrawn by the publisher, not dropped by whoever can write to the storage.
 
+`expires_at` is optional. A reader refuses the index once its clock reaches it, so whoever runs the storage can't quietly keep serving an old index and hold back updates. Set it for anything a reader needs to stay current, such as software releases, far enough ahead that a person can re-sign in time: two weeks, re-signed weekly, is a good start ([Feeds § Expiry](/spec/feeds/#expiry)).
+
 ## Publishing
 
 1. Write the new bundle to `bundles/<sha256>.zip`. Paths are named by content, so this never overwrites anything.
 2. Write `feed.json` and `feed.sig` pointing at it, with later `updated_at` and `published_at` than before.
 3. Delete bundles no stream points at only after at least an hour, so a reader partway through a poll still finds them.
+4. If the index has an `expires_at`, sign it again before then, even when nothing changed.
 
 To remove a record, republish its stream without it. When a stream has nothing left, publish a bundle with no records, its types still in `complete`, and keep the stream in `feed.json`. Don't withdraw it: a reader forgets a withdrawn stream rather than removing what it holds.
 

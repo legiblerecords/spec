@@ -27,6 +27,8 @@ MUTATIONS = {
     "revocation-clears": "a revocation doesn't clear what the key signed",
     "forget-unaccepted": "forget on unaccepted revocation: a set that isn't held clears state",
     "revocation-drops-floors": "a revocation drops the replay floors instead of keeping them",
+    "feed-expiry": "a feed index's expires_at is never checked against the clock",
+    "expires-after-updated": "a feed index's expires_at may be no later than its updated_at",
     "ed25519-endorses": "an ed25519 key's keys.sig endorses a key set",
     "pin-alias": "pin alias allowed: a pinned key a key set lists under another id is trusted, and endorses",
     "record-set-order": "a record set's lines needn't be sorted by id",
