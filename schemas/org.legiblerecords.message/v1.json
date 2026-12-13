@@ -1,0 +1,418 @@
+{
+  "$id": "https://legiblerecords.org/schemas/org.legiblerecords.message/v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "imported"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "required": [
+          "imported"
+        ]
+      },
+      "x-rule": "requires(origin = imported, imported)"
+    },
+    {
+      "if": {
+        "required": [
+          "imported"
+        ]
+      },
+      "then": {
+        "properties": {
+          "origin": {
+            "const": "imported"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "x-rule": "requires(imported, origin = imported)"
+    },
+    {
+      "if": {
+        "required": [
+          "thread"
+        ]
+      },
+      "then": {
+        "properties": {
+          "parents": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "parents"
+        ]
+      },
+      "x-rule": "requires(thread, parents)"
+    },
+    {
+      "if": {
+        "properties": {
+          "parents": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "parents"
+        ]
+      },
+      "then": {
+        "required": [
+          "thread"
+        ]
+      },
+      "x-rule": "requires(parents, thread)"
+    },
+    {
+      "anyOf": [
+        {
+          "properties": {
+            "text": {
+              "minLength": 1
+            }
+          },
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "properties": {
+            "attachments": {
+              "minItems": 1
+            }
+          },
+          "required": [
+            "attachments"
+          ]
+        },
+        {
+          "properties": {
+            "subject": {
+              "minLength": 1
+            }
+          },
+          "required": [
+            "subject"
+          ]
+        },
+        {
+          "properties": {
+            "parties": {
+              "minItems": 1
+            }
+          },
+          "required": [
+            "parties"
+          ]
+        }
+      ],
+      "x-rule": "any_of(text, attachments, subject, parties)"
+    }
+  ],
+  "description": "One message in a thread between organizations - recorded by the party that sent it, or imported by a party that received it from email or another system (messages.md). It never changes; a correction is a new message.",
+  "examples": [
+    {
+      "$type": "org.legiblerecords.message",
+      "actor": {
+        "emails": [
+          "ana@acme.example"
+        ],
+        "name": "Ana Lima"
+      },
+      "at": "2026-03-04T15:20:00Z",
+      "attachments": [
+        {
+          "content": {
+            "media_type": "application/json",
+            "name": "active-accounts-2026-03-01.json",
+            "sha256": "0a9b8c7d6e5f40312a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081"
+          },
+          "record": {
+            "key": "active-accounts-2026-03-01",
+            "publisher": "acme.example",
+            "sha256": "5c1f0e9a7b3d2c4e6f8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6",
+            "type": "org.legiblerecords.selection"
+          }
+        },
+        {
+          "file": {
+            "media_type": "application/pdf",
+            "name": "access-review-q1.pdf",
+            "sha256": "9f8e7d6c5b4a39281706f5e4d3c2b1a0918273645f4e3d2c1b0a9f8e7d6c5b4a",
+            "size": 482113
+          }
+        }
+      ],
+      "id": "01jf2k8q4m6n7p9r0s1t2v3w4x",
+      "method": "sso",
+      "origin": "recorded",
+      "parents": [
+        "6b1e0f2a9c8d7e3b4a5f6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b"
+      ],
+      "text": "Here is the population: every account active on 1 March. The report is [attached](attachment:2).",
+      "thread": {
+        "key": "01jf1a2b3c4d5e6f7g8h9j0k1m",
+        "publisher": "acme.example",
+        "sha256": "6b1e0f2a9c8d7e3b4a5f6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b",
+        "type": "org.legiblerecords.message"
+      },
+      "version": 1
+    }
+  ],
+  "properties": {
+    "$type": {
+      "const": "org.legiblerecords.message"
+    },
+    "actor": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+      "description": "Who recorded the message - its writer, or for an imported message the person who imported it - as the publisher authenticated them.",
+      "x-stamp": "actor"
+    },
+    "at": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+      "description": "When the publisher recorded it.",
+      "x-stamp": "at"
+    },
+    "attachments": {
+      "description": "Files and records the message carries besides its text (messages.md § Attachments).",
+      "items": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "required": [
+                  "record"
+                ]
+              }
+            ],
+            "x-rule": "one_of(file, record)"
+          }
+        ],
+        "properties": {
+          "content": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/attachment",
+            "description": "The file, or the record's canonical line and a newline, when this copy carries it."
+          },
+          "file": {
+            "description": "A file, described in full whether or not this copy carries it.",
+            "properties": {
+              "media_type": {
+                "description": "Such as application/pdf.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The file's name for people, such as soc2-type2-2026.pdf.",
+                "type": "string"
+              },
+              "sha256": {
+                "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256",
+                "description": "Of the file's bytes."
+              },
+              "size": {
+                "description": "In bytes.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "media_type",
+              "name",
+              "sha256",
+              "size"
+            ],
+            "type": "object"
+          },
+          "record": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+            "description": "A record, by type, key, publisher and content hash, which pins the version meant.",
+            "required": [
+              "type",
+              "key",
+              "sha256"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "id": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/slug",
+      "description": "The message's id, unique among every party's messages in its thread, such as a lowercase ULID. Its key in a record set."
+    },
+    "imported": {
+      "description": "What the system an imported message came from said about it.",
+      "properties": {
+        "dkim": {
+          "description": "The DKIM check the importer made of an email when it imported it.",
+          "properties": {
+            "checked_at": {
+              "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+              "description": "When the importer checked it."
+            },
+            "domain": {
+              "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+              "description": "The signing domain (d=)."
+            },
+            "result": {
+              "description": "none when the email had no DKIM signature.",
+              "examples": [
+                "pass",
+                "fail",
+                "none"
+              ],
+              "type": "string"
+            },
+            "selector": {
+              "description": "The selector (s=).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "checked_at",
+            "result"
+          ],
+          "type": "object"
+        },
+        "external_id": {
+          "description": "Its id there, such as an email's Message-ID.",
+          "type": "string"
+        },
+        "from": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/personMatch",
+          "description": "Who the source said wrote it. A claim, never stamped."
+        },
+        "sent_at": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+          "description": "When the source said it was sent."
+        },
+        "system": {
+          "description": "Where it came from, in lowercase, such as email or slack.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "type": "object"
+    },
+    "method": {
+      "description": "How the publisher authenticated the actor.",
+      "examples": [
+        "passkey",
+        "sso",
+        "email-link"
+      ],
+      "type": "string"
+    },
+    "origin": {
+      "description": "recorded when the message's publisher recorded it as its writer sent it; imported when a party copied it from email or another system.",
+      "enum": [
+        "recorded",
+        "imported"
+      ],
+      "type": "string"
+    },
+    "parents": {
+      "description": "The content hashes of the messages this one follows, normally the latest of each branch its writer held. At least one; absent on the first message.",
+      "items": {
+        "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sha256"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "parties": {
+      "description": "On the first message, every party to the thread. On a later one, the parties it adds or changes, or removes.",
+      "items": {
+        "properties": {
+          "domain": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+            "description": "The party, by a domain it controls - the publisher its messages are signed by."
+          },
+          "name": {
+            "description": "The party's name for people.",
+            "type": "string"
+          },
+          "recipients": {
+            "description": "Age recipients that deliveries to the party are encrypted to (records.md § Encrypted bundles).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "True when this message removes the party.",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "What the party is in this thread.",
+            "examples": [
+              "client",
+              "auditor",
+              "consultant",
+              "vendor",
+              "reviewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "sig": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sig",
+      "description": "The publisher's signature (records.md § Record signatures)."
+    },
+    "subject": {
+      "description": "On the first message, the thread's subject. On a later one, a new subject.",
+      "type": "string"
+    },
+    "text": {
+      "description": "The message, in the Markdown of messages.md § Text.",
+      "type": "string"
+    },
+    "thread": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+      "description": "The thread's first message, by type (org.legiblerecords.message), key, publisher and content hash. Absent on the first message.",
+      "required": [
+        "type",
+        "key",
+        "sha256"
+      ]
+    },
+    "version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "$type",
+    "version",
+    "actor",
+    "at",
+    "id",
+    "origin"
+  ],
+  "title": "message",
+  "type": "object"
+}

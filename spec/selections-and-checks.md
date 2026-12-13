@@ -22,6 +22,7 @@ A filter that runs is often worth keeping with what it picked. Two types in this
 | `members` | The records that were in, each by `key`, and by `sha256` when the selection pins what each record said. |
 | `unknown` | The records the filter couldn't decide, each with the `condition` that left it unknown, as written. |
 | `reason` | Why it was made, in a sentence. |
+| `sample` | How a selection picked by hand was drawn from a population (§ Samples). |
 | `by`, `at` | Who made it, and when: stamped ([records.md § Stamped fields](records.md#stamped-fields)). |
 
 - Members are keys of the selection's `type`, not `kind:key` references, so a selection can travel without its members (an auditor's request for "these 12 accounts, as they were on 1 March") and still be a valid bundle.
@@ -38,6 +39,21 @@ A tool that keeps a filter's run as a selection writes, from the filter, the as-
 - `unknown`: each record that is unknown, by its key, in key order, with the condition that decided it: its text in `where`, exactly as written there. Left out when no record is unknown.
 - Records that are out aren't listed.
 - `at` and `by` are stamped: `at` from the tool's clock, and `by` only when the tool authenticated who ran it ([records.md § Stamped fields](records.md#stamped-fields)).
+
+### Samples
+
+An auditor tests a control by sampling: from a population, such as every account active on 1 March, they draw some members and ask for evidence about each. The population is a selection made by a filter; the sample is a selection picked by hand, whose `sample` says how it was drawn:
+
+| Field | Meaning |
+|---|---|
+| `method` | `random`, each member picked by chance; `systematic`, every nth from a starting point; or `judgmental`, a person's choice. An open list. |
+| `population` | The selection it was drawn from, by type, key and content hash. |
+| `seed` | What reproduces a random or systematic draw, the seed, or the start and interval, as the tool that drew it writes them. |
+| `tool` | The tool that drew it, with its version. |
+
+- A writer gives `sample` only on a selection without `filter`: a filter's selection isn't drawn by hand. A reader shows a selection with both as its filter made it, and shows `sample` as what it says, unchecked.
+- A sample's members should be members of its `population`. A reader that holds the population shows any that aren't.
+- Nothing here reproduces a draw: `seed` means something only to the tool that wrote it. It is kept so that whoever drew the sample, or their tool, can show it again.
 
 ### Verifying a selection
 

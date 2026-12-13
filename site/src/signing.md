@@ -22,7 +22,9 @@ The signature covers a context line, then the exact bytes of `manifest.json` as 
 legible-records/v1 manifest\n
 ```
 
-Every kind of signature has its own context (`manifest`, `feed`, `keys`), so a signature of one kind can't be passed off as another. The manifest lists every file's hash, so the signature covers every record and attachment.
+Every kind of signature has its own context (`manifest`, `feed`, `keys`, `intent`, `record`), so a signature of one kind can't be passed off as another. The manifest lists every file's hash, so the signature covers every record and attachment.
+
+A record can also carry a signature of its own, in its `sig` field, so that it can be checked after it leaves its bundle: a message passed on by another party, or a record kept in an archive. It covers the record's content line, so new provenance doesn't change it. The spec's [§ Record signatures](/spec/records/#record-signatures) has the detail.
 
 A `publisher` is a lowercase domain the signer controls, with no scheme, port or path. An IP address is not a publisher.
 

@@ -27,6 +27,7 @@ export default [
       { title: "Rules for published types", url: "/spec/rules/" },
       { title: "Filters", url: "/spec/filters/" },
       { title: "Intents", url: "/spec/intents/" },
+      { title: "Messages", url: "/spec/messages/" },
       { title: "Software releases", url: "/spec/software-releases/" },
       { title: "Feeds", url: "/spec/feeds/" },
     ],

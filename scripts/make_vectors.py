@@ -69,6 +69,7 @@ CONTEXTS = {
     "feed": b"legible-records/v1 feed\n",
     "keys": b"legible-records/v1 keys\n",
     "intent": b"legible-records/v1 intent\n",
+    "record": b"legible-records/v1 record\n",
 }
 
 
@@ -1350,11 +1351,218 @@ def intents():
     }
 
 
+# Record signatures (spec/records.md § Record signatures).
+RECORD_KEY = "acme.example/2026-11"
+
+
+def record_signed_line(record):
+    """records.md § Record signatures: the content line without sig."""
+    return content_line({k: v for k, v in record.items() if k != "sig"}).encode()
+
+
+def sign_record(record, key=RECORD_KEY, context="record", line=None):
+    line = record_signed_line(record) if line is None else line
+    return {**record, "sig": signature_file(key, sign(key, context, line))}
+
+
+def message(id_, at, parents=None, thread=None, **extra):
+    value = {"$type": "org.legiblerecords.message", "version": 1, "id": id_,
+             "produced_by": {"app": "outpost/threads", "build": "3"},
+             "origin": "recorded", "actor": {"emails": ["ana@acme.example"], "name": "Ana Lima"},
+             "at": at, "method": "sso"}
+    if thread is not None:
+        value["thread"] = {"type": "org.legiblerecords.message", "key": thread["id"],
+                           "publisher": "acme.example", "sha256": record_hash(thread)}
+        value["parents"] = parents
+    value.update(extra)
+    if not any(k in value for k in ("text", "attachments", "subject", "parties")):
+        value["text"] = f"Message {id_[-4:]}."
+    return value
+
+
+ROOT_MESSAGE = message("01jf1a2b3c4d5e6f7g8h9j0k1m", "2026-03-02T09:00:00Z",
+                       subject="2026 SOC 2 Type II: access reviews",
+                       parties=[{"domain": "acme.example", "role": "client"},
+                                {"domain": "auditor.example", "role": "auditor"}],
+                       text="Opening the thread for **access reviews**.")
+
+
+def record_signature_cases():
+    base = message("01jf2k8q4m6n7p9r0s1t2v3w4x", "2026-03-04T15:20:00Z", parents=[record_hash(ROOT_MESSAGE)],
+                   thread=ROOT_MESSAGE, text="Here is the population — für Büros.")
+    good = sign_record(base)
+    ed_good = sign_record(base, key=ED)
+    selection = {"$type": "org.legiblerecords.selection", "version": 1, "id": "audit-sample-march",
+                 "type": "org.example.access.account", "members": [{"key": "okta-00u1a2b"}],
+                 "sample": {"method": "random", "seed": "8813302"}, "at": "2026-03-05T10:00:00Z"}
+    cases = [
+        ("valid", good, "valid"),
+        # The signed line is the content line: new provenance keeps the signature.
+        ("valid-provenance-changed", {**good, "produced_by": {"app": "archive", "build": "1"},
+                                      "source": {"system": "archive"}}, "valid"),
+        ("valid-selection", sign_record(selection), "valid"),
+        ("text-changed", {**good, "text": "Here is another population."}, "bad_signature"),
+        ("signed-over-canonical-line", sign_record(base, line=canonical_json(base).encode()), "bad_signature"),
+        ("signed-with-final-newline", sign_record(base, line=record_signed_line(base) + b"\n"), "bad_signature"),
+        ("signed-over-stored-json", sign_record(base, line=stored_json(base)), "bad_signature"),
+        ("signed-as-intent", sign_record(base, context="intent"), "bad_signature"),
+        ("signed-as-manifest", sign_record(base, context="manifest"), "bad_signature"),
+        ("unknown-alg", {**good, "sig": {**good["sig"], "alg": "rsa"}}, "unknown_alg"),
+        ("ed25519-valid", ed_good, "valid", ED),
+        ("non-canonical-signature", {**ed_good, "sig": {**ed_good["sig"], "signature": non_canonical(ed_good["sig"]["signature"])}},
+         "bad_signature_file", ED),
+    ]
+    cases = [c if len(c) == 4 else (*c, RECORD_KEY) for c in cases]
+    return {
+        "description": "Record signatures (spec/records.md § Record signatures). Each case gives a record, its "
+                       "signed line (its content line without sig), the alg and public key its sig names, and the "
+                       "outcome of checking the sig.",
+        "cases": [{"name": n, "record": r, "alg": alg_of(k), "public_key": public_key(k),
+                   "signed_line": record_signed_line(r).decode(), "expect": e} for n, r, e, k in cases],
+    }
+
+
+def message_attachment_cases():
+    pdf = b"%PDF-1.7 access review Q1\n"
+    pdf_hash = hashlib.sha256(pdf).hexdigest()
+    selection = {"$type": "org.legiblerecords.selection", "version": 1, "id": "active-accounts-2026-03-01",
+                 "produced_by": {"app": "outpost/controls", "build": "9"},
+                 "type": "org.example.access.account", "filter": {"type": "org.example.access.account",
+                                                                   "where": ["status = active"]},
+                 "as_of": {"day": "2026-03-01", "zone": "America/New_York"},
+                 "members": [{"key": "github-4183920"}, {"key": "okta-00u1a2b"}], "at": "2026-03-01T17:00:00Z"}
+    older = {**selection, "members": [{"key": "okta-00u1a2b"}]}
+    signed = sign_record({k: v for k, v in selection.items() if k != "produced_by"})
+
+    def file_att(content, file_hash=None):
+        att = {"file": {"name": "access-review-q1.pdf", "media_type": "application/pdf", "size": len(pdf),
+                        "sha256": file_hash or pdf_hash}}
+        if content is not None:
+            att["content"] = {"sha256": hashlib.sha256(content).hexdigest(), "name": "access-review-q1.pdf",
+                              "media_type": "application/pdf"}
+        return att
+
+    def record_att(meant, content):
+        att = {"record": {"type": meant["$type"], "key": meant["id"], "publisher": "acme.example",
+                          "sha256": record_hash(meant)}}
+        if content is not None:
+            att["content"] = {"sha256": hashlib.sha256(content).hexdigest(), "name": f"{meant['id']}.json",
+                              "media_type": "application/json"}
+        return att
+
+    unsigned_of_signed = {k: v for k, v in signed.items() if k != "sig"}
+    cases = [
+        ("file-valid", file_att(pdf), pdf, "valid"),
+        ("file-not-carried", file_att(None), None, "valid"),
+        ("file-content-differs", file_att(pdf, file_hash="00" * 32), pdf, "bad_attachment"),
+        ("record-valid", record_att(selection, canonical_line(selection)), canonical_line(selection), "valid"),
+        # The content hash leaves produced_by out, so a carried copy with other provenance is the version meant.
+        ("record-provenance-differs", record_att({k: v for k, v in selection.items() if k != "produced_by"},
+                                                  canonical_line(selection)), canonical_line(selection), "valid"),
+        ("record-not-carried", record_att(selection, None), None, "valid"),
+        ("record-another-version", record_att(older, canonical_line(selection)), canonical_line(selection), "bad_attachment"),
+        ("record-signed-valid", record_att(signed, canonical_line(signed)), canonical_line(signed), "valid"),
+        # A content hash covers sig: a reference to the record without its sig is another version.
+        ("record-hash-without-sig", record_att(unsigned_of_signed, canonical_line(signed)), canonical_line(signed),
+         "bad_attachment"),
+        ("record-not-json", record_att(selection, b"not a record\n"), b"not a record\n", "bad_attachment"),
+        ("record-not-an-object", record_att(selection, b"[\"active-accounts\"]\n"), b"[\"active-accounts\"]\n",
+         "bad_attachment"),
+        ("record-duplicate-key", record_att(selection, b'{"id":"a","id":"b"}\n'), b'{"id":"a","id":"b"}\n',
+         "bad_attachment"),
+    ]
+    return [{"name": n, "attachment": a, "content_b64": None if c is None else b64url(c), "expect": e}
+            for n, a, c, e in cases]
+
+
+def message_thread_cases():
+    root = ROOT_MESSAGE
+    R = record_hash(root)
+    h = record_hash
+    cases = []
+
+    def add(name, messages, expect):
+        cases.append({"name": name, "thread": R, "messages": messages, "expect": expect})
+
+    def expect(order, missing=None, conflicts=None, subject="2026 SOC 2 Type II: access reviews", parties=None):
+        return {"order": [h(m) for m in order], "missing": missing or {}, "conflicts": conflicts or [],
+                "subject": subject, "parties": parties if parties is not None else root["parties"]}
+
+    a = message("01jf2a000000000000000000aa", "2026-03-03T10:00:00Z", [R], root)
+    b = message("01jf2b000000000000000000bb", "2026-03-04T10:00:00Z", [h(a)], root)
+    add("linear", [b, root, a], expect([root, a, b]))
+    # Signed messages: a parent's hash covers its sig.
+    sa = sign_record(a)
+    sb = message("01jf2b000000000000000000bc", "2026-03-04T10:00:00Z", [h(sa)], root)
+    add("signed-parent", [sb, sa, root], expect([root, sa, sb]))
+    # Parents come first whatever their at: c's at is the earliest but it follows x and y.
+    x = message("01jf3x000000000000000000xx", "2026-03-05T10:00:00Z", [R], root)
+    y = message("01jf3y000000000000000000yy", "2026-03-05T09:00:00Z", [R], root)
+    c = message("01jf3c000000000000000000cc", "2026-03-05T08:00:00Z", [h(x), h(y)], root)
+    add("branches-join", [c, x, y, root], expect([root, y, x, c]))
+    # at compares as an instant: +02:00 at 10:00 is 08:00Z, before 09:00Z.
+    p = message("01jf4p000000000000000000pp", "2026-03-06T09:00:00Z", [R], root)
+    q = message("01jf4q000000000000000000qq", "2026-03-06T10:00:00+02:00", [R], root)
+    add("at-as-instant", [p, q, root], expect([root, q, p]))
+    # The same at: the smaller id first.
+    m1 = message("01jf5b000000000000000000m1", "2026-03-07T09:00:00Z", [R], root)
+    m2 = message("01jf5a000000000000000000m2", "2026-03-07T09:00:00Z", [R], root)
+    add("same-at-by-id", [m1, m2, root], expect([root, m2, m1]))
+    # A parent the reader doesn't hold: shown, and ordered by its held parents only.
+    lost = "ab" * 32
+    d = message("01jf6d000000000000000000dd", "2026-03-08T09:00:00Z", [h(a), lost], root)
+    add("missing-parent", [d, a, root], expect([root, a, d], missing={h(d): [lost]}))
+    # The first message comes first, even when another's at is earlier.
+    early = message("01jf6e000000000000000000ee", "2026-03-01T09:00:00Z", [lost], root)
+    add("first-message-first", [early, root], expect([root, early], missing={h(early): [lost]}))
+    # The same message twice is one; a message of another thread isn't a member.
+    other_root = message("01jf7r000000000000000000rr", "2026-03-02T09:00:00Z", subject="Another thread",
+                         parties=[{"domain": "acme.example"}])
+    other = message("01jf7o000000000000000000oo", "2026-03-03T09:00:00Z", [record_hash(other_root)], other_root)
+    add("duplicate-and-other-thread", [a, root, a, other, other_root], expect([root, a]))
+    # Two messages with one id: both kept, ordered by content hash, and the conflict reported.
+    k1 = message("01jf8k000000000000000000kk", "2026-03-09T09:00:00Z", [R], root, text="The first version.")
+    k2 = message("01jf8k000000000000000000kk", "2026-03-09T09:00:00Z", [R], root, text="The second version.")
+    first_k, second_k = sorted([k1, k2], key=h)
+    add("id-conflict", [k1, k2, root], expect([root, first_k, second_k], conflicts=["01jf8k000000000000000000kk"]))
+    # Subject and parties follow the messages in order.
+    s1 = message("01jf9s000000000000000000s1", "2026-03-10T09:00:00Z", [R], root,
+                 subject="2026 SOC 2 Type II: access and change management",
+                 parties=[{"domain": "consultant.example", "role": "consultant", "name": "Monorail"}])
+    s2 = message("01jf9s000000000000000000s2", "2026-03-11T09:00:00Z", [h(s1)], root,
+                 parties=[{"domain": "auditor.example", "removed": True},
+                          {"domain": "acme.example", "role": "client", "name": "Acme"}])
+    add("subject-and-parties", [s2, s1, root], expect(
+        [root, s1, s2], subject="2026 SOC 2 Type II: access and change management",
+        parties=[{"domain": "acme.example", "role": "client", "name": "Acme"},
+                 {"domain": "consultant.example", "role": "consultant", "name": "Monorail"}]))
+    # An earlier at doesn't make an earlier subject win: the last in order does.
+    t1 = message("01jfat000000000000000000t1", "2026-03-12T09:00:00Z", [R], root, subject="Renamed by the auditor")
+    t2 = message("01jfat000000000000000000t2", "2026-03-12T08:00:00Z", [h(t1)], root, subject="Renamed by the client")
+    add("subject-last-in-order", [t2, t1, root], expect([root, t1, t2], subject="Renamed by the client"))
+    return cases
+
+
+def messages():
+    return {
+        "description": "Messages (spec/messages.md). attachments: an attachment and its content's bytes "
+                       "(content_b64, null when this copy doesn't carry it), valid or bad_attachment. threads: "
+                       "the messages a reader holds, in no order, and the thread named by its first message's "
+                       "content hash; expect gives the members' content hashes in order, each message's parents "
+                       "the reader doesn't hold (by content hash), the ids in conflict, and the current subject "
+                       "and parties.",
+        "attachments": message_attachment_cases(),
+        "threads": message_thread_cases(),
+    }
+
+
 # File name under vectors/ -> function returning its JSON value.
 VECTOR_FILES = {
     "signatures.json": signatures,
     "content-lines.json": content_lines,
     "intents.json": intents,
+    "record-signatures.json": record_signature_cases,
+    "messages.json": messages,
 }
 
 # Functions returning {path under vectors/: bytes} for vectors kept as directories.

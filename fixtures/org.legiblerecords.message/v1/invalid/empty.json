@@ -1,0 +1,14 @@
+{
+  "$type": "org.legiblerecords.message",
+  "actor": {
+    "emails": [
+      "ana@acme.example"
+    ],
+    "name": "Ana Lima"
+  },
+  "at": "2026-03-02T09:00:00Z",
+  "id": "01jf1a2b3c4d5e6f7g8h9j0k1m",
+  "method": "sso",
+  "origin": "recorded",
+  "version": 1
+}

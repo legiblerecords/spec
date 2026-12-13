@@ -1,0 +1,18 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "at": "2026-03-02T10:00:00Z",
+  "id": "sample-no-method",
+  "members": [
+    {
+      "key": "github-4183920"
+    },
+    {
+      "key": "okta-00u1a2b"
+    }
+  ],
+  "sample": {
+    "seed": "8813302"
+  },
+  "type": "org.example.access.account",
+  "version": 1
+}

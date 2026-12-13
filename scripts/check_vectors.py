@@ -28,8 +28,14 @@ mistake in them is caught before an implementation is tested against it.
   line (spec/intents.md § Signing), rebuilt here, is the one given, and its signature gives
   the expected outcome; each body gives valid or bad_intent_body by its content hash; each
   log, followed from the held intents as § The log says, gives the expected outcomes;
-- every outcome code a vector expects is in the tables in spec/feeds.md § Outcomes and
-  spec/intents.md § Outcomes;
+- every record-signature case, re-checked here: the record validates against its schema, its
+  signed line (spec/records.md § Record signatures), rebuilt here, is the one given, and its
+  signature gives the expected outcome;
+- every message case, re-checked here: each attachment's content gives valid or bad_attachment
+  (spec/messages.md § Attachments); each thread, assembled as § Reading a thread says, gives the
+  expected order, missing parents, conflicts, subject and parties;
+- every outcome code a vector expects is in the tables in spec/feeds.md § Outcomes,
+  spec/intents.md § Outcomes and spec/messages.md § Outcomes;
 - every signature case verifies, or fails with its expected code.
 
 Nothing here is imported from make_vectors.py. LEGIBLE_VECTORS_MUTATION turns a check off,
@@ -74,13 +80,16 @@ SIGNATURE_CONTEXTS = {
     "feed": b"legible-records/v1 feed\n",
     "keys": b"legible-records/v1 keys\n",
     "intent": b"legible-records/v1 intent\n",
+    "record": b"legible-records/v1 record\n",
 }
 B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 # LEGIBLE_VECTORS_MUTATION=<name>[,<name>…] turns a check off, so that scripts/check_mutations.py
 # can show the vectors catch its absence: feed-sig-verify, manifest-sig-verify, zip-names,
 # future-skew, served-key-set, revocation-clears, forget-unaccepted, revocation-drops-floors,
-# intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev, and the
-# filter-* mutations in check_filters.py.
+# intent-line-keeps-body, intent-line-drops-provenance, intent-body-hash, intent-log-prev,
+# record-line-keeps-provenance, attachment-file-hash, attachment-record-hash, message-hash-drops-sig,
+# thread-parents-first, thread-at-as-text, thread-first-message-first, thread-conflicts,
+# thread-party-removed, thread-subject-latest-at, and the filter-* mutations in check_filters.py.
 MUTATIONS = set(filter(None, os.environ.get("LEGIBLE_VECTORS_MUTATION", "").split(",")))
 OPTIONS = {"base", "common", "location"}
 
@@ -1312,6 +1321,192 @@ def check_intents(path, problems, codes):
     return count
 
 
+def record_signed_line(record):
+    """records.md § Record signatures: the content line without sig."""
+    keep = {k: v for k, v in record.items() if k != "sig"}
+    if "record-line-keeps-provenance" not in MUTATIONS:
+        keep = without_provenance(keep)
+    return canonical(keep).encode("utf-8")
+
+
+def schema_validators():
+    registry = load_registry()
+    out = {}
+    for d in (ROOT / "schemas").iterdir():
+        for v in d.glob("v*.json"):
+            out[(d.name, int(v.stem[1:]))] = Draft202012Validator(
+                json.loads(v.read_text()), registry=registry, format_checker=FormatChecker())
+    return out
+
+
+def check_record_signatures(path, problems, codes):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    validators = schema_validators()
+    names = set()
+    for i, case in enumerate(data["cases"]):
+        where = f"{path.name} case {i} ({case.get('name')})"
+        if not case.get("name") or case["name"] in names:
+            problems.append(f"{where}: missing or duplicate name")
+        names.add(case.get("name"))
+        record = case["record"]
+        validator = validators.get((record.get("$type"), record.get("version")))
+        if validator is None:
+            problems.append(f"{where}: no schema for the record's $type and version")
+        else:
+            for error in validator.iter_errors(record):
+                problems.append(f"{where}: the record doesn't validate: {error.message}")
+        line = record_signed_line(record)
+        if line.decode("utf-8") != case["signed_line"]:
+            problems.append(f"{where}: signed line differs from the re-check")
+        expect = case["expect"]
+        if expect != "valid" and expect not in codes:
+            problems.append(f"{where}: unknown expectation {expect!r}")
+        got = verify_signature({"signature_file": record.get("sig", {}), "alg": case.get("alg"),
+                                "public_key": case["public_key"], "context": "record",
+                                "message_b64": base64.urlsafe_b64encode(line).decode()})
+        if got != expect:
+            problems.append(f"{where}: expected {expect}, the re-check gives {got}")
+    if len(data["cases"]) < 10:
+        problems.append(f"{path.name}: expected at least 10 cases")
+    return len(data["cases"])
+
+
+def message_hash(record):
+    """A message's content hash (records.md § Content lines), which covers its sig."""
+    bare = record
+    if "message-hash-drops-sig" in MUTATIONS:
+        bare = {k: v for k, v in record.items() if k != "sig"}
+    return hashlib.sha256(canonical(without_provenance(bare)).encode("utf-8")).hexdigest()
+
+
+def attachment_outcome(attachment, content):
+    """messages.md § Attachments: valid, or bad_attachment."""
+    if content is None:
+        return "valid"
+    if hashlib.sha256(content).hexdigest() != attachment["content"]["sha256"]:
+        raise VectorProblem("content's bytes don't have content.sha256 (a bundle check, not this one)")
+    if "file" in attachment:
+        if "attachment-file-hash" in MUTATIONS:
+            return "valid"
+        return "valid" if attachment["content"]["sha256"] == attachment["file"]["sha256"] else "bad_attachment"
+    text = content.decode("utf-8", "replace")
+    if text.endswith("\n"):
+        text = text[:-1]
+    if content_refusal(text) is not None:
+        return "bad_attachment"
+    if "attachment-record-hash" in MUTATIONS:
+        return "valid"
+    record = json.loads(text)
+    return "valid" if message_hash(record) == attachment["record"]["sha256"] else "bad_attachment"
+
+
+def assemble_thread(root_hash, messages):
+    """messages.md § Reading a thread."""
+    held = {}
+    for m in messages:
+        held.setdefault(message_hash(m), m)
+    root = held.get(root_hash)
+    if root is None or "thread" in root:
+        raise VectorProblem("the thread's first message isn't among the messages")
+    members = {h: m for h, m in held.items()
+               if h == root_hash or m.get("thread", {}).get("sha256") == root_hash}
+    by_id = {}
+    for h, m in members.items():
+        by_id.setdefault(m["id"], set()).add(h)
+    conflicts = [] if "thread-conflicts" in MUTATIONS else sorted(i for i, hs in by_id.items() if len(hs) > 1)
+    missing = {}
+    for h, m in members.items():
+        lost = [p for p in m.get("parents", []) if p not in members]
+        if lost:
+            missing[h] = lost
+
+    def sort_key(h):
+        m = members[h]
+        at = m["at"] if "thread-at-as-text" in MUTATIONS else instant(m["at"])
+        return (at, m["id"].encode("utf-8"), h)
+
+    order = []
+    placed = set()
+    if "thread-first-message-first" not in MUTATIONS:
+        order.append(root_hash)
+        placed.add(root_hash)
+    while len(order) < len(members):
+        ready = [h for h in members if h not in placed and (
+            "thread-parents-first" in MUTATIONS
+            or all(p in placed or p not in members for p in members[h].get("parents", [])))]
+        nxt = min(ready, key=sort_key)
+        order.append(nxt)
+        placed.add(nxt)
+    subject = None
+    parties = []
+    sequence = sorted(order, key=sort_key) if "thread-subject-latest-at" in MUTATIONS else order
+    for h in sequence:
+        if "subject" in members[h]:
+            subject = members[h]["subject"]
+    for h in order:
+        for entry in members[h].get("parties", []):
+            index = next((i for i, p in enumerate(parties) if p["domain"] == entry["domain"]), None)
+            if entry.get("removed") and "thread-party-removed" not in MUTATIONS:
+                if index is not None:
+                    parties.pop(index)
+                continue
+            kept = {k: v for k, v in entry.items() if k != "removed"}
+            if index is None:
+                parties.append(kept)
+            else:
+                parties[index] = kept
+    return {"order": order, "missing": missing, "conflicts": conflicts, "subject": subject, "parties": parties}
+
+
+def check_messages(path, problems, codes):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    validator = schema_validators()[("org.legiblerecords.message", 1)]
+    count = 0
+    names = set()
+
+    def named(kind, i, case):
+        where = f"{path.name} {kind} {i} ({case.get('name')})"
+        if not case.get("name") or (kind, case.get("name")) in names:
+            problems.append(f"{where}: missing or duplicate name")
+        names.add((kind, case.get("name")))
+        return where
+
+    for i, case in enumerate(data.get("attachments", [])):
+        count += 1
+        where = named("attachments", i, case)
+        expect = case["expect"]
+        if expect != "valid" and expect not in codes:
+            problems.append(f"{where}: unknown expectation {expect!r}")
+        text = case["content_b64"]
+        content = None if text is None else base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        if (content is None) != ("content" not in case["attachment"]):
+            problems.append(f"{where}: content_b64 is null exactly when the attachment has no content")
+            continue
+        try:
+            got = attachment_outcome(case["attachment"], content)
+        except VectorProblem as err:
+            problems.append(f"{where}: {err}")
+            continue
+        if got != expect:
+            problems.append(f"{where}: expected {expect}, the re-check gives {got}")
+    for i, case in enumerate(data.get("threads", [])):
+        count += 1
+        where = named("threads", i, case)
+        for m in case["messages"]:
+            for error in validator.iter_errors(m):
+                problems.append(f"{where}: a message doesn't validate: {error.message}")
+        try:
+            got = assemble_thread(case["thread"], case["messages"])
+        except VectorProblem as err:
+            problems.append(f"{where}: {err}")
+            continue
+        if got != case["expect"]:
+            problems.append(f"{where}: expected {case['expect']}, the re-check gives {got}")
+    if count < 20:
+        problems.append(f"{path.name}: expected at least 20 cases")
+    return count
+
+
 def main():
     problems = []
     count = 0
@@ -1323,6 +1518,10 @@ def main():
     if intent_codes is None:
         problems.append("spec/intents.md has no table under '## Outcomes'")
         intent_codes = set()
+    message_codes = outcome_codes("messages.md")
+    if message_codes is None:
+        problems.append("spec/messages.md has no table under '## Outcomes'")
+        message_codes = set()
     for path in sorted(ROOT.glob("vectors/schema-language*.json")):
         count += check_schema_language(path, problems)
     count += check_restricted_yaml(ROOT / "vectors" / "restricted-yaml.json", problems)
@@ -1333,6 +1532,8 @@ def main():
     count += check_signatures(ROOT / "vectors" / "signatures.json", problems, codes)
     count += check_content_lines(ROOT / "vectors" / "content-lines.json", problems)
     count += check_intents(ROOT / "vectors" / "intents.json", problems, codes | intent_codes)
+    count += check_record_signatures(ROOT / "vectors" / "record-signatures.json", problems, codes)
+    count += check_messages(ROOT / "vectors" / "messages.json", problems, codes | message_codes)
     count += check_key_sets(ROOT / "vectors" / "key-sets", problems, codes)
     count += check_bundles(ROOT / "vectors" / "bundles", problems, codes)
     count += check_feeds(ROOT / "vectors" / "feeds", problems, codes)

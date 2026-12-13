@@ -17,6 +17,7 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/records.md](spec/records.md) | What every record and bundle contains |
 | [spec/feeds.md](spec/feeds.md) | Feeds a reader polls for bundles, connection files, and the outcome codes readers return |
 | [spec/intents.md](spec/intents.md) | Intents: one action that changed records, how it is signed, and a producer's log of them |
+| [spec/messages.md](spec/messages.md) | Messages: threads between organizations, delivered as bundles by any channel, signed by whoever recorded each message, with text, files and records |
 | [spec/software-releases.md](spec/software-releases.md) | Software releases: one release of a piece of software, its order, and what it was built from |
 | [spec/schema-language.md](spec/schema-language.md) | The short form for writing schemas: its grammar, how it expands to JSON Schema, and how it's generated back |
 | [spec/restricted-yaml.md](spec/restricted-yaml.md) | The YAML subset the short form is written in |
@@ -24,9 +25,9 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/filters.md](spec/filters.md) | Filters: saying which records of one type something covers, by conditions on their fields; what each condition means, which fields a filter may name, and checking a filter against its type |
 | [spec/evaluating-filters.md](spec/evaluating-filters.md) | Legible Records Filters: exactly which records a filter picks, in, out or unknown, at two levels |
 | [spec/selections-and-checks.md](spec/selections-and-checks.md) | Legible Records Filters: selections that keep what a filter picked, and checks that judge records against what is expected |
-| [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, software releases, named filters, selections, checks), under `org.legiblerecords` |
+| [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, messages, software releases, named filters, selections, checks), under `org.legiblerecords` |
 | [fixtures/](fixtures/) | Records every implementation must accept or reject |
-| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, selections and checks, signatures, key sets, bundles, feeds and intents |
+| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, selections and checks, signatures, record signatures, key sets, bundles, feeds, intents and messages |
 | [site/](site/) | The documentation site at [legiblerecords.org](https://legiblerecords.org): guides, this spec as pages, and the schemas at their `$id`s |
 
 Everything in `spec/` is the core spec, except Legible Records Filters (`evaluating-filters.md` and `selections-and-checks.md`), a companion spec. A tool can implement the core spec without it: it can write, check and show filters without evaluating them.
