@@ -313,6 +313,12 @@ Readers fetch the key set whenever the publisher serves one, on every poll and i
 
 A **publisher without a key set**, such as a script in a client's CI, still names a domain it controls in `manifest.sig` but serves nothing there. Its public key goes in the reader's configuration and is pinned there; it has no rotation or revocation except a person changing the pin.
 
+**Where these rules come from.** Endorsement and rollback follow the root rotation of [The Update Framework](https://theupdateframework.io/) (TUF): each new set is signed by a key the reader already trusts, a set older than the one held is refused, and pins are where trust starts. A key set is TUF's root metadata cut down to one publisher's keys, without its other roles or signature thresholds. Where a question about these rules comes up that this section doesn't answer, TUF's answer is the first place to look.
+
+**Other formats.** A key set is its own record rather than a JWK Set or a DID document, because neither carries rollback or endorsement, and ML-DSA keys in JOSE are still a draft. A publisher that wants to be found through DIDs can also serve a `did:web` document generated from its key set, with its keys as `verificationMethod` and its recipients as `keyAgreement`. Readers of Legible Records go by the key set.
+
+**What a key set can't show.** A reader can't tell whether a publisher, or whoever controls its server, serves different key sets to different readers. Rollback protection only compares a set with what this reader holds. Detecting that would take a transparency log that every reader checks, such as Certificate Transparency's design or IETF key transparency. If it is ever needed, key sets would be logged in an existing one, not one this spec defines.
+
 [vectors/key-sets/](../vectors/key-sets/) holds the cases, one directory each: `case.json` gives `name`, `previous` (the last accepted key set, or `null`), `pins` (each with `publisher`, `id`, `alg` and `public_key`, as in a connection file), `expect` (`accepted`, `needs_approval`, `bad_endorsement`, `key_set_rollback` or `bad_key_set`), and optionally `now`, the reader's clock (`2026-12-01T00:00:00Z` when absent, for every kind of vector); `keys.json` is the key set as served, which need not be JSON, and `keys.sig` the endorsement when there is one. The key set is taken to be fetched from the domain it names. They use the test keys from `scripts/make_vectors.py`.
 
 ### Recipient keys
