@@ -319,6 +319,21 @@ A **publisher without a key set**, such as a script in a client's CI, still name
 
 **What a key set can't show.** A reader can't tell whether a publisher, or whoever controls its server, serves different key sets to different readers. Rollback protection only compares a set with what this reader holds. Detecting that would take a transparency log that every reader checks, such as Certificate Transparency's design or IETF key transparency. If it is ever needed, key sets would be logged in an existing one, not one this spec defines.
 
+**Where these rules differ from TUF's,** on purpose:
+
+- A key is revoked with `revoked_at`, where TUF removes it. TUF's metadata is re-signed often and expires; a Legible Records signature stays in records for years, so "nothing this key signed verifies" needs a mark of its own.
+- A reader fetches only the latest set, where TUF walks every root version in turn. That is safe because a set never drops a key, so every anchor a reader holds is still listed; the cost is that a set only grows.
+- `updated_at` may stay equal, where TUF's version must go up by exactly one. The other rollback rules bound what an equal one allows.
+- Key ids are names the publisher chooses, where TUF's are the SHA-256 of the key; hence the rule of one key, one name.
+- One endorsement is enough, where TUF can require several keys. And a reader may start from a key set it approved, or from a DNS record, where TUF's first root ships with the client.
+
+**Known limits,** for a later version:
+
+- **Any current `ml-dsa-65` key can endorse,** online or not, where TUF keeps root keys offline and apart from the keys that sign. Whoever holds a publisher's signing key can add a key or a recipient, and readers that hold the set accept it. The publisher recovers by revoking both, since that needs no endorsement, and does well to watch its own key set for changes it didn't make.
+- **A key set doesn't expire,** where TUF's root does. Whoever controls the publisher's server can keep serving a set that hides a revocation, and a reader can't tell.
+
+Both are needed before key sets gate something a reader does without a person, such as installing a [software release](software-releases.md): keys that may only endorse, kept offline, and an expiry after which a held set is reported stale.
+
 [vectors/key-sets/](../vectors/key-sets/) holds the cases, one directory each: `case.json` gives `name`, `previous` (the last accepted key set, or `null`), `pins` (each with `publisher`, `id`, `alg` and `public_key`, as in a connection file), `expect` (`accepted`, `needs_approval`, `bad_endorsement`, `key_set_rollback` or `bad_key_set`), and optionally `now`, the reader's clock (`2026-12-01T00:00:00Z` when absent, for every kind of vector); `keys.json` is the key set as served, which need not be JSON, and `keys.sig` the endorsement when there is one. The key set is taken to be fetched from the domain it names. They use the test keys from `scripts/make_vectors.py`.
 
 ### Recipient keys
