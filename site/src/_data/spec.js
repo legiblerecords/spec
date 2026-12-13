@@ -16,6 +16,7 @@ const pages = [
   { file: "rules.md", lede: "The published subset of JSON Schema, which changes are compatible, lenses, and conformance." },
   { file: "filters.md", lede: "Filters: saying which records of one type something covers, by conditions on their fields; what each condition means, which fields a filter may name, and checking a filter against its type." },
   { file: "intents.md", lede: "Intents: one action that changed records, who took it, its ops by content hash, how it is signed, and how a reader follows a producer's log of them." },
+  { file: "messages.md", lede: "Messages: threads between organizations that travel as bundles by any channel, each message signed by the organization that recorded it, carrying Markdown text, files and records, and how a reader assembles a thread." },
   { file: "software-releases.md", lede: "Software releases: one release of a piece of software, its order among the product's releases, the artifact, and what it was built from." },
   { file: "evaluating-filters.md", lede: "Legible Records Filters, a companion spec: exactly which records a filter picks, in, out or unknown with the condition that decided it, at two levels." },
   { file: "selections-and-checks.md", lede: "Legible Records Filters, a companion spec: selections that keep what a filter picked as of a day, and checks that judge records against what is expected." },

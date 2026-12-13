@@ -1,0 +1,27 @@
+{
+  "$type": "org.legiblerecords.selection",
+  "at": "2026-03-02T10:00:00Z",
+  "id": "audit-sample-march-random",
+  "members": [
+    {
+      "key": "github-4183920"
+    },
+    {
+      "key": "okta-00u1a2b"
+    }
+  ],
+  "reason": "25 accounts sampled for the access review test.",
+  "sample": {
+    "method": "random",
+    "population": {
+      "key": "active-accounts-2026-03-01",
+      "publisher": "acme.example",
+      "sha256": "5c1f0e9a7b3d2c4e6f8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6",
+      "type": "org.legiblerecords.selection"
+    },
+    "seed": "8813302",
+    "tool": "auditor-sampler 2.4"
+  },
+  "type": "org.example.access.account",
+  "version": 1
+}

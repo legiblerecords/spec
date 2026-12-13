@@ -201,6 +201,39 @@
       "pattern": "^[0-9a-f]{64}$",
       "type": "string"
     },
+    "sig": {
+      "description": "A record's own signature, made as records.md § Record signatures says. The members of manifest.sig, with the same rules.",
+      "properties": {
+        "alg": {
+          "description": "The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.",
+          "examples": [
+            "ml-dsa-65",
+            "ed25519"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "The key's id in that key set.",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+          "type": "string"
+        },
+        "publisher": {
+          "$ref": "#/$defs/domain",
+          "description": "The domain whose key set holds the key."
+        },
+        "signature": {
+          "description": "The signature, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that a new alg stays compatible; one that isn't is bad_signature_file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alg",
+        "key",
+        "publisher",
+        "signature"
+      ],
+      "type": "object"
+    },
     "slug": {
       "description": "A lowercase key made of letters, digits and single hyphens.",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",

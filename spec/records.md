@@ -39,7 +39,7 @@ Some fields say who did something or when, and are only worth anything if the wr
 
 - A writer fills a stamped field itself, from its own authentication of the person and its own clock, never from the input of the action it is recording, and in the field's own type: a person match, an email, a reference to a person the writer resolves, a date-time. A writer that can't fill a stamped field in its type doesn't write records of that type.
 - A system that writes records for an app, such as a runtime, fills them and refuses the app's own value for them.
-- A reader may take a stamped field in a signed record as the signer's statement of who acted, or when. A stamped field in an unsigned record says no more than any other field.
+- A reader may take a stamped field in a signed record as the signer's statement of who acted, or when: the record's own signer when it has a [record signature](#record-signatures), otherwise the signer of the bundle it travels in. A stamped field in an unsigned record says no more than any other field.
 - Stamping says nothing about sensitivity: a stamped person field still carries its data labels.
 
 ## Type identifiers
@@ -244,7 +244,7 @@ The signature covers a **context string** followed by the exact bytes of `manife
 legible-records/v1 manifest\n
 ```
 
-then the bytes. The context string ends in a newline. Every kind of signature in Legible Records has its own context (`manifest`, `feed`, `keys`, `intent`), so a key that signs more than one kind of thing can't have one passed off as another. The reader checks the bytes it has, not a re-serialization of them. The manifest lists every file's SHA-256, so the signature covers every record and attachment.
+then the bytes. The context string ends in a newline. Every kind of signature in Legible Records has its own context (`manifest`, `feed`, `keys`, `intent`, `record`), so a key that signs more than one kind of thing can't have one passed off as another. The reader checks the bytes it has, not a re-serialization of them. The manifest lists every file's SHA-256, so the signature covers every record and attachment.
 
 ML-DSA signing is randomized by default (FIPS 204's hedged variant), so two signatures by one key over one manifest can differ; both verify, and a reader never compares signatures. [vectors/signatures.json](../vectors/signatures.json) fixes keys, messages and expected outcomes: each case gives a context, a public key and its `alg`, the message bytes (`message_b64`), a `signature_file`, and `valid` or the outcome code a reader returns. The private keys behind the vectors are published in `scripts/make_vectors.py` for testing only; never sign anything real with them.
 
@@ -257,7 +257,7 @@ ML-DSA signing is randomized by default (FIPS 204's hedged variant), so two sign
 
 A writer signs with `ml-dsa-65`. The message is the same for both: Legible Records' context string, then the bytes, so ML-DSA's own `ctx` stays empty. A signer may keep an ML-DSA private key as its 32-byte seed (FIPS 204's ξ).
 
-`ed25519` is kept so that what was signed with it still verifies, but it is no longer trusted to vouch for another key. The NSA's advisory of 1 December 2026 leaves elliptic curves of 256 bits, Curve25519 included, off what it trusts, which is read as their being weaker than was thought ([a reading of it](https://words.filippo.io/nsa-advisory/)), and a quantum computer would break them outright: whoever could forge an Ed25519 signature could add a key of their own to a publisher's key set. So an `ed25519` key verifies manifests, feed indexes and intents as before, but its `keys.sig` is no endorsement ([§ Key sets](#key-sets)): a new key is trusted only through a pin or a person's approval. [§ Moving to ML-DSA](#moving-to-ml-dsa) says how a publisher changes over.
+`ed25519` is kept so that what was signed with it still verifies, but it is no longer trusted to vouch for another key. The NSA's advisory of 1 December 2026 leaves elliptic curves of 256 bits, Curve25519 included, off what it trusts, which is read as their being weaker than was thought ([a reading of it](https://words.filippo.io/nsa-advisory/)), and a quantum computer would break them outright: whoever could forge an Ed25519 signature could add a key of their own to a publisher's key set. So an `ed25519` key verifies manifests, feed indexes, intents and record signatures as before, but its `keys.sig` is no endorsement ([§ Key sets](#key-sets)): a new key is trusted only through a pin or a person's approval. [§ Moving to ML-DSA](#moving-to-ml-dsa) says how a publisher changes over.
 
 ### Key sets
 
@@ -342,6 +342,26 @@ A reader first reads the zip's entry names, as in [§ Bundles](#bundles). Then i
 2. If it is absent, the bundle is **unverified**. A reader says so wherever it shows the bundle, and may refuse it by policy. A reader that trusts the publisher it expects (a feed's, or one given by the caller), as [feeds.md § Trust](feeds.md#trust) defines, refuses an unsigned bundle from it (`unsigned_from_pinned_publisher`).
 
 [vectors/bundles/](../vectors/bundles/) holds the cases, one directory each: `bundle.zip`, and `case.json` with `name`, `trust` (`pins`, each with `publisher`, `id`, `alg` and `public_key`, and `key_sets`, the key sets the reader holds), `expected_publisher` (the feed's publisher, or `null`), `expect` (`{ status, publisher, key }` for a verified or unverified bundle, or `{ error }` with an outcome code) and optionally `now`. A signature by a key that its key set has revoked is refused even when the revocation is dated after `published_at`.
+
+### Record signatures
+
+A record can carry its own signature, so that it can be checked wherever it travels: lifted out of its bundle, carried in another publisher's bundle, or kept in an archive. A type allows one with an optional field `sig` of form [`common.sig`](../schemas/org.legiblerecords.common/v1.yaml): the four members of [`manifest.sig`](#signed-bundles), `alg`, `publisher`, `key` and `signature`, with the same rules.
+
+The signature covers the context string
+
+```
+legible-records/v1 record\n
+```
+
+followed by the **signed line**: the record's [content line](#content-lines) with `sig` removed. So it leaves out `produced_by` and `source`, and a record republished with new provenance still verifies. The content line includes `$type` and `version`, so a signature over one type's record can't be passed off as another's.
+
+- A reader checks a record signature as it checks a manifest's, in the order of [§ Reading a signed bundle](#reading-a-signed-bundle) from step 1.1: the signature's members, its `alg`, its `signature`, the key among those it trusts for that `publisher` ([feeds.md § Trust](feeds.md#trust)), then the signature over the context string and the signed line. The outcomes are the same codes. A record's `publisher` is checked against the publisher a reader expects only when the record's type says whose it must be.
+- A record without `sig` is unsigned. A reader shows the difference, and shows whose signature a record carries when that isn't the bundle's signer: the bundle's signature says who sent the bundle, and the record's says who signed the record.
+- A record signature that fails is shown as such, with its code, and never makes a bundle `bad_bundle`: a bundle can carry a record whose publisher's key the reader doesn't trust.
+- The content hash of a signed record covers its `sig`, so a [reference](#pointing-at-records-elsewhere) by content hash pins the record as signed.
+- An [intent](intents.md#signing) keeps its own signature, with the context `intent` and a signed line that keeps `produced_by` and `source` and leaves out bodies, since who produced an intent is part of what it claims.
+
+[vectors/record-signatures.json](../vectors/record-signatures.json) gives signed records, their signed lines, and the outcome of checking each.
 
 ### Encrypted bundles
 

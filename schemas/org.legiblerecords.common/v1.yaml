@@ -62,6 +62,13 @@ defs:
       name?: string -- For people to read when resolving a match; never matched on.
     rules:
       - any_of(emails, identifiers)
+  sig:
+    description: A record's own signature, made as records.md § Record signatures says. The members of manifest.sig, with the same rules.
+    fields:
+      alg: known(ml-dsa-65, ed25519) -- The signature algorithm (records.md § Algorithms). Writers sign with ml-dsa-65.
+      publisher: domain -- The domain whose key set holds the key.
+      key: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The key's id in that key set.
+      signature: string -- The signature, in canonical base64url without padding, of the length its alg gives (records.md § Algorithms). Not a pattern, so that a new alg stays compatible; one that isn't is bad_signature_file.
   filter:
     description: Picks records of one type - those for which every condition in where holds (filters.md in the Legible Records spec).
     fields:

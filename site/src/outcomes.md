@@ -22,6 +22,14 @@ lede: A reader of a bundle, a feed or a key set returns one of these codes when 
 | `bad_bundle` | Zip entry names, hashes, file list or references fail, a `kind:key` repeats, a record set isn't canonical or its count is wrong, or `published_at` is wrong |
 | `missing_published_at` | A bundle in a feed has no `published_at` |
 
+## Messages
+
+| Code | Meaning |
+|---|---|
+| `bad_attachment` | An attachment's content isn't what the message's hash says |
+| `message_conflict` | Two different messages in a thread share an id; both are kept |
+| `missing_parent` | A message follows one the reader doesn't hold; shown, not refused |
+
 ## Feeds
 
 | Code | Meaning |
@@ -42,4 +50,4 @@ lede: A reader of a bundle, a feed or a key set returns one of these codes when 
 | `needs_approval` | Adds a key with no valid endorsement |
 | `key_set_rollback` | Older than the held set, drops a key, or clears a retired or revoked date |
 
-Each code's exact meaning, and the step of a reader's checks that returns it: [Feeds § Outcomes](/spec/feeds/#outcomes) and [§ Reading a feed](/spec/feeds/#reading-a-feed).
+Each code's exact meaning, and the step of a reader's checks that returns it: [Feeds § Outcomes](/spec/feeds/#outcomes) and [§ Reading a feed](/spec/feeds/#reading-a-feed); for messages, [Messages § Outcomes](/spec/messages/#outcomes).

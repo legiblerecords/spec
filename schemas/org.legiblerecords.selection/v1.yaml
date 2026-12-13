@@ -25,6 +25,13 @@ fields:
         key: common.slug
         condition: string -- The condition that left it unknown, as written in the filter.
   reason?: string -- Why it was made, in a sentence.
+  sample?:
+    description: How a selection picked by hand was drawn, when it is a sample of a population (selections-and-checks.md § Samples).
+    fields:
+      method: known(random, systematic, judgmental) -- random picks each member by chance; systematic takes every nth from a starting point; judgmental is a person's choice.
+      population?: common.externalRef -- The selection it was drawn from, by type, key and content hash.
+      seed?: string -- What reproduces a random or systematic draw - the seed, or the start and interval - as the tool that drew it writes them.
+      tool?: string -- The tool that drew it, with its version.
   by?:
     description: Who made it.
     type: common.personMatch

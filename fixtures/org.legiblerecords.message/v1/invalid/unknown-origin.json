@@ -1,0 +1,31 @@
+{
+  "$type": "org.legiblerecords.message",
+  "actor": {
+    "emails": [
+      "ana@acme.example"
+    ],
+    "name": "Ana Lima"
+  },
+  "at": "2026-03-02T09:00:00Z",
+  "id": "01jf1a2b3c4d5e6f7g8h9j0k1m",
+  "method": "sso",
+  "origin": "forwarded",
+  "parties": [
+    {
+      "domain": "acme.example",
+      "name": "Acme",
+      "role": "client"
+    },
+    {
+      "domain": "auditor.example",
+      "name": "Auditor & Co",
+      "recipients": [
+        "age1pq1examplerecipientnotarealkey"
+      ],
+      "role": "auditor"
+    }
+  ],
+  "subject": "2026 SOC 2 Type II: access reviews",
+  "text": "Opening the thread for **access reviews**. Requests:\n\n1. The population of active accounts on 1 March\n2. The Q1 review",
+  "version": 1
+}

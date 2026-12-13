@@ -153,6 +153,36 @@
       "description": "Why it was made, in a sentence.",
       "type": "string"
     },
+    "sample": {
+      "description": "How a selection picked by hand was drawn, when it is a sample of a population (selections-and-checks.md § Samples).",
+      "properties": {
+        "method": {
+          "description": "random picks each member by chance; systematic takes every nth from a starting point; judgmental is a person's choice.",
+          "examples": [
+            "random",
+            "systematic",
+            "judgmental"
+          ],
+          "type": "string"
+        },
+        "population": {
+          "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/externalRef",
+          "description": "The selection it was drawn from, by type, key and content hash."
+        },
+        "seed": {
+          "description": "What reproduces a random or systematic draw - the seed, or the start and interval - as the tool that drew it writes them.",
+          "type": "string"
+        },
+        "tool": {
+          "description": "The tool that drew it, with its version.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "type": "object"
+    },
     "type": {
       "description": "The members' $type, a type identifier.",
       "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
