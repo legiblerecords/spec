@@ -79,11 +79,12 @@ A party's entry may be written by another party, such as the one that invited it
 
 - paragraphs, line breaks, emphasis and strong emphasis, code spans;
 - bullet and ordered lists, and block quotes;
-- links whose destination is an `https:` URL, or `attachment:` and an attachment's position in `attachments`, counted from 1, such as `[the report](attachment:2)`.
+- links whose destination is an `https:` URL.
 
 Anything else is shown as its source text: headings, code blocks, thematic breaks, raw HTML, images, and links with any other destination. An image would make a reader fetch something; an image is an attachment instead.
 
-- A reader opens an `https:` link in a new context, with no referrer and nothing of the reader's own. It follows an `attachment:` link to that attachment, never to a URL; one that names no attachment is shown as its text.
+- A reader opens an `https:` link in a new context, with no referrer and nothing of the reader's own.
+- A reader shows a message's attachments with it, so the text names them in words, as an email does ("the report attached"). Text doesn't link to an attachment.
 - A reader builds what it renders from the parsed text, never by inserting HTML made from it.
 
 ## Attachments
