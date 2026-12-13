@@ -21,6 +21,7 @@ A thread needs no server. It travels as a bundle, signed and optionally encrypte
 | `imported` | For an imported message, what its source said about it (§ Imported messages). |
 | `actor`, `at` | Who recorded it and when, [stamped](records.md#stamped-fields) by its publisher. |
 | `method` | How the publisher authenticated the actor: `passkey`, `sso`, `email-link`. An open list. |
+| `party` | The party the actor speaks for, when it isn't the publisher (§ Who a message is from). |
 | `sig` | The publisher's signature ([records.md § Record signatures](records.md#record-signatures)). |
 
 A message has at least one of `text`, `attachments`, `subject` and `parties`. A correction is a new message; erasing what a message carried is § Erasure.
@@ -31,12 +32,14 @@ A message's signature means: its publisher recorded this message, at `at`, havin
 
 | `origin` | `actor` and `at` | Who the text is from |
 |---|---|---|
-| `recorded` | The writer, authenticated by the publisher as they sent it | The writer, on the publisher's word |
+| `recorded` | The writer, authenticated by the publisher as they sent it | The writer, on the publisher's word; for the party in `party`, when it has one |
 | `imported` | The person who imported it, and when | What the source said, in `imported` (§ Imported messages) |
+
+**A party's people can write on another party's publisher.** A client may invite an auditor to sign in to its own service and write there. The message is the client's record: the client signs it, with the auditor as `actor` and the auditor's firm in `party`. `party` is the publisher's statement, as `actor` is; the firm itself vouches for nothing. A reader shows such a message as the actor's, for the party, recorded by the publisher, such as "Bo Chen, auditor.example, recorded by acme.example". A writer that records a message for another party sends it to that party as well, so that the party holds what was recorded under its name, and its later messages' parents pin it.
 
 A reader shows each message as one of these, and never merges them into one mark:
 
-- **Recorded:** `recorded`, and `sig` verifies with a key the reader trusts for its publisher.
+- **Recorded:** `recorded`, and `sig` verifies with a key the reader trusts for its publisher. With `party`, it says whose service recorded it.
 - **Imported, with DKIM:** `imported`, with a `dkim` result of `pass`.
 - **Imported:** any other imported message.
 - **Unverified:** no `sig`, or one that doesn't verify. A reader shows the code.
@@ -66,7 +69,7 @@ Nothing stores the current subject or parties: they are what the messages say, i
 
 ### Parties
 
-A party is an organization, named by a domain it controls: the publisher its messages are signed by. `role` says what it is in the thread (`client`, `auditor`, `consultant`, `vendor`, `reviewer`; an open list). `recipients` are the age recipients deliveries to it are encrypted to (§ Deliveries).
+A party is an organization, named by a domain it controls: the publisher its own messages are signed by, and the `party` of messages its people write on another party's service. `role` says what it is in the thread (`client`, `auditor`, `consultant`, `vendor`, `reviewer`; an open list). `recipients` are the age recipients deliveries to it are encrypted to (§ Deliveries).
 
 A party's entry may be written by another party, such as the one that invited it. A party's own entry, in a message it signed, is the one a writer uses for its recipients.
 

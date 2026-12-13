@@ -1,0 +1,25 @@
+{
+  "$type": "org.legiblerecords.message",
+  "actor": {
+    "emails": [
+      "bo@auditor.example"
+    ],
+    "name": "Bo Chen"
+  },
+  "at": "2026-03-04T18:02:00Z",
+  "id": "01jf2g7h8j9k0m1n2p3q4r5s6u",
+  "method": "passkey",
+  "origin": "recorded",
+  "parents": [
+    "6b1e0f2a9c8d7e3b4a5f6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b"
+  ],
+  "party": "Auditor & Co",
+  "text": "Received. We'll sample 25 accounts from this population.",
+  "thread": {
+    "key": "01jf1a2b3c4d5e6f7g8h9j0k1m",
+    "publisher": "acme.example",
+    "sha256": "6b1e0f2a9c8d7e3b4a5f6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b",
+    "type": "org.legiblerecords.message"
+  },
+  "version": 1
+}

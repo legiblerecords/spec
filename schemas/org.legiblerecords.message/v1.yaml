@@ -71,6 +71,7 @@ fields:
     type: common.datetime
     stamp: at
   method?: known(passkey, sso, email-link) -- How the publisher authenticated the actor.
+  party?: common.domain -- The party the actor speaks for, as the publisher says, when it isn't the publisher itself - such as an auditor invited to write on the client's outpost.
   sig?: common.sig -- The publisher's signature (records.md § Record signatures).
 rules:
   - requires(origin = imported, imported)

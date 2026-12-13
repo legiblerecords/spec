@@ -380,6 +380,10 @@
       },
       "type": "array"
     },
+    "party": {
+      "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
+      "description": "The party the actor speaks for, as the publisher says, when it isn't the publisher itself - such as an auditor invited to write on the client's outpost."
+    },
     "sig": {
       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/sig",
       "description": "The publisher's signature (records.md § Record signatures)."
