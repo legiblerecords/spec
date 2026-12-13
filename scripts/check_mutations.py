@@ -66,6 +66,11 @@ MUTATIONS = {
     "check-unknown-counts-met": "counts.met includes the records whose met is unknown",
     "check-scope-bound": "a row's scope past the last entry isn't a problem",
     "check-verify-condition": "verifying doesn't report a result decided by another condition",
+    "recipients-not-new": "a key set's added recipients aren't new, so need no endorsement",
+    "recipient-rollback": "a key set may drop a held recipient or clear its end dates",
+    "dns-strings-spaced": "a TXT record's strings are joined with spaces, not nothing",
+    "dns-no-check": "the DNS record's fingerprints aren't checked against the endorsement",
+    "dns-anchor-always": "the DNS record's fingerprinted keys are anchors even with a held set or pins",
     "filter-follow-missing-out": "a reference to a record that isn't among the inputs is out, not unknown",
 }
 

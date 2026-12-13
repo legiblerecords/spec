@@ -70,6 +70,48 @@
       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/domain",
       "description": "The domain that serves this key set."
     },
+    "recipients": {
+      "description": "Keys others encrypt to for this publisher (records.md § Recipient keys). Each entry's id and recipient are unique among recipients.",
+      "items": {
+        "properties": {
+          "created_at": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime"
+          },
+          "id": {
+            "description": "The recipient's id within this publisher, such as archive-2026-12.",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+            "type": "string"
+          },
+          "recipient": {
+            "description": "The recipient as age writes it, such as age1pq1….",
+            "type": "string"
+          },
+          "retired_at": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+            "description": "When the publisher stopped taking new files for it. It may still open what was encrypted to it."
+          },
+          "revoked_at": {
+            "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
+            "description": "When its identity was found compromised. Writers stop encrypting to it."
+          },
+          "type": {
+            "description": "age-pq is a post-quantum age recipient (age1pq1…, ML-KEM-768 with X25519). A writer encrypts only to types it knows.",
+            "examples": [
+              "age-pq"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "recipient",
+          "type"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "updated_at": {
       "$ref": "https://legiblerecords.org/schemas/org.legiblerecords.common/v1.json#/$defs/datetime",
       "description": "When the publisher last changed this key set. A reader refuses one older than the set it holds."

@@ -47,7 +47,9 @@ lede: A reader of a bundle, a feed or a key set returns one of these codes when 
 |---|---|
 | `bad_key_set` | Doesn't parse or validate, repeats a key, or names another publisher |
 | `bad_endorsement` | `keys.sig` fails, or is by a key that may not endorse |
-| `needs_approval` | Adds a key with no valid endorsement |
-| `key_set_rollback` | Older than the held set, drops a key, or clears a retired or revoked date |
+| `needs_approval` | Adds a key or a recipient with no valid endorsement |
+| `key_set_rollback` | Older than the held set, drops a key or recipient, or clears a retired or revoked date |
+| `bad_dns_record` | Its domain's `_legible-records` TXT record is repeated or doesn't parse |
+| `dns_mismatch` | Not endorsed by a key the domain's DNS record fingerprints |
 
 Each code's exact meaning, and the step of a reader's checks that returns it: [Feeds § Outcomes](/spec/feeds/#outcomes) and [§ Reading a feed](/spec/feeds/#reading-a-feed); for messages, [Messages § Outcomes](/spec/messages/#outcomes).

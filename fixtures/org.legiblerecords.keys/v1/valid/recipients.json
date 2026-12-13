@@ -1,0 +1,13 @@
+{
+  "$type": "org.legiblerecords.keys",
+  "version": 1,
+  "publisher": "auditor.example",
+  "updated_at": "2026-12-13T00:00:00Z",
+  "keys": [
+    { "id": "2026-11", "alg": "ed25519", "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg", "created_at": "2026-11-24T00:00:00Z" }
+  ],
+  "recipients": [
+    { "id": "archive-2026-12", "type": "age-pq", "recipient": "age1pq1examplerecipientnotarealkey", "created_at": "2026-12-13T00:00:00Z" },
+    { "id": "archive-2026-06", "type": "age-pq", "recipient": "age1pq1exampleolderrecipientnotarealkey", "created_at": "2026-06-01T00:00:00Z", "retired_at": "2026-12-13T00:00:00Z" }
+  ]
+}

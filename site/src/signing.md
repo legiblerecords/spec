@@ -39,6 +39,14 @@ https://<publisher>/.well-known/legible-records/keys.json
 https://<publisher>/.well-known/legible-records/keys.sig   (optional endorsement)
 ```
 
+Or somewhere else, named by a DNS record that also fingerprints the keys allowed to endorse the set ([records.md § Key sets in DNS](/spec/records/#key-sets-in-dns)):
+
+```text
+_legible-records.<publisher>  TXT  "v=lr1; fp=sha256:<base64url>; keys=https://records.<publisher>/.well-known/legible-records/keys.json"
+```
+
+A key set can also list `recipients`, the post-quantum age keys others encrypt to for the publisher ([records.md § Recipient keys](/spec/records/#recipient-keys)).
+
 ```json
 {
   "$type": "org.legiblerecords.keys",

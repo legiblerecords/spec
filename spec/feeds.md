@@ -181,7 +181,7 @@ The checks above compare against what the reader accepted before. The spec says 
 
 When a feed's bundles are encrypted with [age](records.md#encrypted-bundles), `feed.json` is too, as `feed.json.age`, so stream names such as `pentest-2026-q3` don't leak to whoever runs the storage. `feed.sig` signs the ciphertext, so a reader checks it before decrypting, and it reveals nothing about the contents: a signature over the plaintext would let anyone holding the storage confirm guesses of stream names. A bundle's `sha256` in the index is of its ciphertext too.
 
-The recipients are the audience's post-quantum age recipients (`age1pq1…`), as for any [encrypted bundle](records.md#encrypted-bundles): an index or bundle in shared storage is exactly what someone would keep to open later. Which keys those are is decided when the feed is set up, not by this spec. The reader's identity (`AGE-SECRET-KEY-PQ-1…`, or an X25519 one for a feed set up before this rule) is named by the connection file's `age_identity_env`.
+The recipients are the audience's post-quantum age recipients (`age1pq1…`), as for any [encrypted bundle](records.md#encrypted-bundles): an index or bundle in shared storage is exactly what someone would keep to open later. Which keys those are is decided when the feed is set up: the audience's current recipients from its key set ([records.md § Recipient keys](records.md#recipient-keys)), or recipients given at setup. The reader's identity (`AGE-SECRET-KEY-PQ-1…`, or an X25519 one for a feed set up before this rule) is named by the connection file's `age_identity_env`.
 
 A feed is either encrypted or not: a reader that finds both `feed.json` and `feed.json.age` refuses the feed (`plain_and_encrypted`), before decrypting anything.
 
@@ -250,6 +250,8 @@ A reader of a bundle, a feed or a key set returns one of these codes when it ref
 | `wrong_feed` / `wrong_stream` | The signed manifest's `feed.id` or `feed.stream` doesn't match where it was found, or `feed.json`'s `id` isn't the connection's `feed`. |
 | `replay` | `published_at` isn't later than the last accepted one for the stream. |
 | `bad_endorsement` | Any failure of `keys.sig`: it isn't the JSON the spec defines, names another `alg` or publisher, doesn't verify, or is by an anchor that may not endorse. Also a held key set's `publisher` changing. |
-| `needs_approval` | A key set adds a key with no valid endorsement. An `ed25519` key's `keys.sig` is no endorsement ([records.md § Algorithms](records.md#algorithms)). |
-| `key_set_rollback` | A key set is older than the held one, drops a held key, or clears a held key's retired or revoked date. |
-| `bad_key_set` | A key set doesn't parse or validate, repeats a key id or a public key, has a `public_key` that isn't canonical, has an `updated_at` more than 24 hours after the reader's clock, or names a publisher other than the domain it was fetched from. |
+| `needs_approval` | A key set adds a key or a recipient with no valid endorsement. An `ed25519` key's `keys.sig` is no endorsement ([records.md § Algorithms](records.md#algorithms)). |
+| `key_set_rollback` | A key set is older than the held one, drops a held key or recipient, or clears one's retired or revoked date. |
+| `bad_key_set` | A key set doesn't parse or validate, repeats a key id or a public key, has a `public_key` that isn't canonical, has an `updated_at` more than 24 hours after the reader's clock, or names a publisher other than the domain it was fetched for. Also repeated or malformed recipients. |
+| `bad_dns_record` | More than one `_legible-records` TXT record starting `v=lr1`, or one that doesn't parse ([records.md § Key sets in DNS](records.md#key-sets-in-dns)). |
+| `dns_mismatch` | A publisher's DNS record names fingerprints, and its key set isn't endorsed by an `ml-dsa-65` key it lists, not revoked, with one of them. |

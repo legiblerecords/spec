@@ -240,14 +240,30 @@ HELD_AT = "2026-06-02T00:00:00Z"  # updated_at of a previous key set
 NEW_AT = "2026-11-24T00:00:00Z"  # updated_at of the key set a case is about
 
 
-def key_set(*entries, publisher="acme.example", updated_at=NEW_AT):
-    return {
+def key_set(*entries, publisher="acme.example", updated_at=NEW_AT, recipients=None):
+    value = {
         "$type": "org.legiblerecords.keys",
         "version": 1,
         "publisher": publisher,
         "updated_at": updated_at,
         "keys": list(entries),
     }
+    if recipients is not None:
+        value["recipients"] = list(recipients)
+    return value
+
+
+# Invented age recipients (records.md § Recipient keys): of the form, not real keys.
+R1 = "age1pq1testrecipientoneqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+R2 = "age1pq1testrecipienttwoqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+R3 = "age1pq1testrecipientthreeqqqqqqqqqqqqqqqqqqqqqqqqqq"
+R_X25519 = "age1testxtwofivefiveonenineqqqqqqqqqqqqqqqqqqqqqqq"
+
+
+def recipient(rid, value, created_at="2026-11-24T00:00:00Z", rtype="age-pq", **ends):
+    entry = {"id": rid, "type": rtype, "recipient": value, "created_at": created_at}
+    entry.update(ends)
+    return entry
 
 
 def pin(name, **override):
@@ -444,6 +460,46 @@ def key_set_cases():
     new = key_set(key_entry(*K2025, **RETIRED))
     add("updated-at-future-of-now", prev, [], new, "bad_key_set", now="2026-11-22T23:59:59Z")
 
+    # Recipients (records.md § Recipient keys): trusted like keys. A new one needs an
+    # endorsement; ending one's life doesn't; the rollback rules cover them.
+    RA = recipient("archive-2026-11", R1)
+    RB = recipient("archive-2027-03", R2, created_at="2027-03-01T00:00:00Z")
+    prev = held(key_entry(*K2025))
+    new = key_set(key_entry(*K2025), recipients=[RA])
+    add("recipient-new-unsigned", prev, [], new, "needs_approval")
+    add("recipient-new-endorsed", prev, [], new, "accepted", signer=K2025[0])
+    # With no held set, every recipient is new: unsigned, it waits for a person.
+    add("recipient-first-contact-unsigned", None, [], new, "needs_approval")
+    add("recipient-first-contact-pinned-endorser", None, [pin(K2025[0])], new, "accepted", signer=K2025[0])
+    prev = key_set(key_entry(*K2025), updated_at=HELD_AT, recipients=[RA])
+    new = key_set(key_entry(*K2025), recipients=[dict(RA, retired_at="2026-11-24T00:00:00Z")])
+    add("recipient-retired-unsigned", prev, [], new, "accepted")
+    new = key_set(key_entry(*K2025), recipients=[dict(RA, recipient=R2)])
+    add("recipient-changed-unsigned", prev, [], new, "needs_approval")
+    new = key_set(key_entry(*K2025), recipients=[RB])
+    add("recipient-dropped", prev, [], new, "key_set_rollback")
+    new = key_set(key_entry(*K2025))
+    add("recipients-dropped-entirely", prev, [], new, "key_set_rollback")
+    prev = key_set(key_entry(*K2025), updated_at=HELD_AT,
+                   recipients=[dict(RA, revoked_at="2026-06-01T00:00:00Z")])
+    new = key_set(key_entry(*K2025), recipients=[RA])
+    add("recipient-clears-revoked", prev, [], new, "key_set_rollback", signer=K2025[0])
+    new = key_set(key_entry(*K2025), recipients=[
+        dict(RA, recipient=R3, revoked_at="2026-06-01T00:00:00Z"), dict(RA, id="archive-2026-11b")])
+    add("recipient-revoked-new-id", prev, [], new, "key_set_rollback", signer=K2025[0])
+    new = key_set(key_entry(*K2025), recipients=[RA, dict(RA, recipient=R2)])
+    add("recipient-duplicate-id", None, [], new, "bad_key_set")
+    new = key_set(key_entry(*K2025), recipients=[RA, dict(RA, id="archive-2026-11b")])
+    add("recipient-duplicate-value", None, [], new, "bad_key_set")
+    new = key_set(key_entry(*K2025), recipients=[dict(RA, recipient=R_X25519)])
+    add("recipient-x25519-as-pq", None, [], new, "bad_key_set")
+    new = key_set(key_entry(*K2025), recipients=[dict(RA, recipient="age1pq1Upper")])
+    add("recipient-pq-uppercase", None, [], new, "bad_key_set")
+    # A type the reader doesn't know is kept (a writer skips it), and is new like any other.
+    prev = held(key_entry(*K2025))
+    new = key_set(key_entry(*K2025), recipients=[recipient("later", "an opaque later recipient", rtype="later-kem")])
+    add("recipient-unknown-type-endorsed", prev, [], new, "accepted", signer=K2025[0])
+
     files = {}
     for name, previous, pins, new, expect, signer_, how in cases:
         stored = how.get("raw_keys") or stored_json(new)
@@ -460,6 +516,110 @@ def key_set_cases():
             files[base + "keys.sig"] = stored_json(signature_file(
                 signer_, how.get("signature") or sign(signer_, how.get("context", "keys"), signed),
                 alg=how.get("alg")))
+    return files
+
+
+def fingerprint(name):
+    """The DNS record's fp for the test key `name` (records.md § Key sets in DNS)."""
+    raw = private_key(name).public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return "sha256:" + b64url(hashlib.sha256(raw).digest())
+
+
+DNS_DOMAIN = "acme.example"
+WELL_KNOWN = f"https://{DNS_DOMAIN}/.well-known/legible-records/keys.json"
+DELEGATED = "https://records.acme.example/.well-known/legible-records/keys.json"
+
+
+def dns_cases():
+    """Directories under vectors/dns/: case.json, keys.json, and keys.sig when signed."""
+    cases = []
+
+    def add(name, txt, new, expect, signer=None, previous=None, pins=(), **how):
+        cases.append((name, txt, new, expect, signer, previous, list(pins), how))
+
+    def rec(*pairs):
+        return ["; ".join(("v=lr1",) + pairs)]
+
+    fp25, fp26, fp27 = fingerprint(K2025[0]), fingerprint(K2026[0]), fingerprint(K2027[0])
+    rotated = key_set(key_entry(*K2026), key_entry(*K2025, **RETIRED))
+    ok = {"record": "found", "location": WELL_KNOWN}
+
+    # No record: the key set is read as before.
+    add("no-record", [], rotated, {"record": "none", "location": WELL_KNOWN, "key_set": "needs_approval"})
+    add("other-txt-only", [["google-site-verification=abc"]], rotated,
+        {"record": "none", "location": WELL_KNOWN, "key_set": "needs_approval"})
+    add("lr10-is-not-lr1", [["v=lr10; fp=" + fp26]], rotated,
+        {"record": "none", "location": WELL_KNOWN, "key_set": "needs_approval"})
+    # First contact: the fingerprinted key endorses, so no person is needed.
+    add("first-contact", [rec("fp=" + fp26)], rotated, dict(ok, key_set="accepted"), signer=K2026[0])
+    add("first-contact-delegated", [rec("fp=" + fp26, "keys=" + DELEGATED)], rotated,
+        {"record": "found", "location": DELEGATED, "key_set": "accepted"}, signer=K2026[0])
+    add("two-fingerprints", [rec("fp=" + fp25, "fp=" + fp26)], rotated, dict(ok, key_set="accepted"),
+        signer=K2026[0])
+    add("other-txt-beside", [["google-site-verification=abc"], rec("fp=" + fp26)], rotated,
+        dict(ok, key_set="accepted"), signer=K2026[0])
+    # The record's strings are joined with nothing between them.
+    whole = "v=lr1; fp=" + fp26
+    add("split-strings", [[whole[:20], whole[20:]]], rotated, dict(ok, key_set="accepted"), signer=K2026[0])
+    add("spaces-and-unknown-names", [["v = lr1 ;  fp = " + fp26 + " ; note=hello ;"]], rotated,
+        dict(ok, key_set="accepted"), signer=K2026[0])
+    # dns_mismatch: the endorsement isn't by a current ml-dsa-65 key the record fingerprints.
+    add("mismatch-other-key", [rec("fp=" + fp27)], rotated, dict(ok, key_set="dns_mismatch"), signer=K2026[0])
+    add("mismatch-unsigned", [rec("fp=" + fp26)], rotated, dict(ok, key_set="dns_mismatch"))
+    # The set may retire the key that endorses it, as in a rotation, but not revoke it.
+    add("fingerprinted-endorser-retired-by-set", [rec("fp=" + fp25)], rotated,
+        dict(ok, key_set="accepted"), signer=K2025[0])
+    revoking = key_set(key_entry(*K2026), key_entry(*K2025, **REVOKED))
+    add("mismatch-fingerprinted-key-revoked", [rec("fp=" + fp25)], revoking,
+        dict(ok, key_set="dns_mismatch"), signer=K2025[0])
+    add("mismatch-bad-signature", [rec("fp=" + fp26)], rotated, dict(ok, key_set="dns_mismatch"),
+        signer=K2026[0], signed_bytes=b"not the key set")
+    edset = key_set(key_entry(ED, "2025-01-01T00:00:00Z"))
+    add("mismatch-ed25519", [rec("fp=" + fingerprint(ED))], edset, dict(ok, key_set="dns_mismatch"), signer=ED)
+    # The set names the domain it was fetched for, not the host it came from.
+    elsewhere = key_set(key_entry(*K2026), publisher="records.acme.example")
+    add("delegated-names-host", [rec("fp=" + fp26, "keys=" + DELEGATED)], elsewhere,
+        {"record": "found", "location": DELEGATED, "key_set": "bad_key_set"}, signer=K2026[0])
+    # A held set: the fingerprints are a further check, never a way in.
+    prev = key_set(key_entry(*K2025), updated_at=HELD_AT)
+    new = key_set(key_entry(*K2027), key_entry(*K2025))
+    add("held-set-fingerprint-is-no-anchor", [rec("fp=" + fp27)], new, dict(ok, key_set="needs_approval"),
+        signer=K2027[0], previous=prev)
+    add("held-set-endorsed-by-held", [rec("fp=" + fp25)], rotated, dict(ok, key_set="accepted"),
+        signer=K2025[0], previous=prev)
+    add("held-set-mismatch", [rec("fp=" + fp27)], rotated, dict(ok, key_set="dns_mismatch"),
+        signer=K2025[0], previous=prev)
+    # Rollback is decided before the record is looked at.
+    prev = key_set(key_entry(*K2026), key_entry(*K2025, **RETIRED), updated_at="2026-11-30T00:00:00Z")
+    add("rollback-before-dns", [rec("fp=" + fp26)], rotated, dict(ok, key_set="key_set_rollback"),
+        signer=K2026[0], previous=prev)
+    # Pins come first: with a pin for the publisher, the fingerprints aren't anchors.
+    add("pinned-reader-fingerprint-is-no-anchor", [rec("fp=" + fp26)], rotated,
+        dict(ok, key_set="needs_approval"), signer=K2026[0], pins=[pin(K2027[0])])
+    # bad_dns_record: the reader goes on as for a failed lookup.
+    bad = {"record": "bad_dns_record"}
+    add("two-records", [rec("fp=" + fp26), rec("fp=" + fp25)], rotated, bad)
+    add("no-fingerprint", [rec("keys=" + DELEGATED)], rotated, bad)
+    add("fingerprint-hex", [rec("fp=sha256:" + hashlib.sha256(b"x").hexdigest())], rotated, bad)
+    add("fingerprint-other-hash", [rec("fp=sha512:" + fp26[7:])], rotated, bad)
+    add("two-locations", [rec("fp=" + fp26, "keys=" + DELEGATED, "keys=" + DELEGATED)], rotated, bad)
+    add("location-http", [rec("fp=" + fp26, "keys=" + DELEGATED.replace("https:", "http:"))], rotated, bad)
+    add("location-userinfo", [rec("fp=" + fp26, "keys=https://user:pw@records.acme.example/keys.json")], rotated, bad)
+    add("location-not-keys-json", [rec("fp=" + fp26, "keys=https://records.acme.example/keys")], rotated, bad)
+    add("pair-without-equals", [rec("fp=" + fp26, "oops")], rotated, bad)
+
+    files = {}
+    for name, txt, new, expect, signer_, previous, pins, how in cases:
+        stored = stored_json(new)
+        base = f"dns/{name}/"
+        case = {"name": name, "domain": DNS_DOMAIN, "txt": txt, "previous": previous, "pins": pins,
+                "expect": expect}
+        files[base + "case.json"] = stored_json(case)
+        files[base + "keys.json"] = stored
+        if signer_:
+            signed = how.get("signed_bytes", stored)
+            files[base + "keys.sig"] = stored_json(signature_file(signer_, sign(signer_, "keys", signed)))
     return files
 
 
@@ -1566,7 +1726,7 @@ VECTOR_FILES = {
 }
 
 # Functions returning {path under vectors/: bytes} for vectors kept as directories.
-VECTOR_TREES = [key_set_cases, bundle_cases, feed_cases]
+VECTOR_TREES = [key_set_cases, dns_cases, bundle_cases, feed_cases]
 
 
 def render(value):
