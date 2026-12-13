@@ -17,6 +17,16 @@ fields:
         revoked_at?: common.datetime -- When it was found compromised. Nothing it signed verifies, at any date.
     json:
       minItems: 1
+  recipients?:
+    description: Keys others encrypt to for this publisher (records.md § Recipient keys). Each entry's id and recipient are unique among recipients.
+    items:
+      fields:
+        id: /^[a-z0-9][a-z0-9.-]{0,63}$/ -- The recipient's id within this publisher, such as archive-2026-12.
+        type: known(age-pq) -- age-pq is a post-quantum age recipient (age1pq1…, ML-KEM-768 with X25519). A writer encrypts only to types it knows.
+        recipient: string -- The recipient as age writes it, such as age1pq1….
+        created_at: common.datetime
+        retired_at?: common.datetime -- When the publisher stopped taking new files for it. It may still open what was encrypted to it.
+        revoked_at?: common.datetime -- When its identity was found compromised. Writers stop encrypting to it.
 examples:
   - $type: org.legiblerecords.keys
     version: 1
