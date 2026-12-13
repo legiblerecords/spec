@@ -27,7 +27,7 @@ Status: draft. The specification hasn't had its first release, and anything in i
 | [spec/selections-and-checks.md](spec/selections-and-checks.md) | Legible Records Filters: selections that keep what a filter picked, and checks that judge records against what is expected |
 | [schemas/](schemas/) | The shared definitions every type uses, and the spec's own types (bundles, key sets, feeds, connection files, intents, messages, software releases, named filters, selections, checks), under `org.legiblerecords` |
 | [fixtures/](fixtures/) | Records every implementation must accept or reject |
-| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, selections and checks, signatures, record signatures, key sets, bundles, feeds, intents and messages |
+| [vectors/](vectors/) | Test vectors for the schema language, restricted YAML, filters, selections and checks, signatures, record signatures, key sets, key sets in DNS, bundles, feeds, intents and messages |
 | [site/](site/) | The documentation site at [legiblerecords.org](https://legiblerecords.org): guides, this spec as pages, and the schemas at their `$id`s |
 
 Everything in `spec/` is the core spec, except Legible Records Filters (`evaluating-filters.md` and `selections-and-checks.md`), a companion spec. A tool can implement the core spec without it: it can write, check and show filters without evaluating them.

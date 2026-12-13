@@ -534,14 +534,56 @@ def key_set_problem(data, validator, now, fetched_from):
         return "a timestamp that isn't RFC 3339"
     if fetched_from is not None and new["publisher"] != fetched_from:
         return "publisher isn't the domain it was fetched from"
+    recipients = new.get("recipients", [])
+    rids = [r["id"] for r in recipients]
+    if len(set(rids)) != len(rids):
+        return "a recipient id twice"
+    values = [r["recipient"] for r in recipients]
+    if len(set(values)) != len(values):
+        return "one recipient under two ids"
+    if any(r["type"] == "age-pq" and not re.fullmatch(r"age1pq1[a-z0-9]+", r["recipient"]) for r in recipients):
+        return "an age-pq recipient that isn't age1pq1 and lowercase letters and digits"
+    try:
+        for r in recipients:
+            for field in ("created_at", "retired_at", "revoked_at"):
+                if field in r:
+                    instant(r[field])
+    except ValueError:
+        return "a timestamp that isn't RFC 3339"
     return None
 
 
-def decide_key_set(keys_bytes, sig_bytes, previous, anchors, now, validator, fetched_from=None):
+def recipient_rollback(new, previous):
+    """Whether a new key set rolls back the held set's recipients (records.md § Key sets,
+    step 2): drops one, clears its end dates, or lists a revoked one under another id."""
+    if "recipient-rollback" in MUTATIONS:
+        return False
+    new_by_id = {r["id"]: r for r in new.get("recipients", [])}
+    for old in previous.get("recipients", []):
+        now_ = new_by_id.get(old["id"])
+        if now_ is None or any(old.get(end) and not now_.get(end) for end in ("retired_at", "revoked_at")):
+            return True
+    revoked = {r["recipient"]: r["id"] for r in previous.get("recipients", []) if r.get("revoked_at")}
+    return any(revoked.get(r["recipient"], r["id"]) != r["id"] for r in new.get("recipients", []))
+
+
+def new_recipients(new, previous):
+    """The new set's recipients that the held set doesn't list with the same id, type and
+    recipient (all of them, with no held set)."""
+    if "recipients-not-new" in MUTATIONS:
+        return []
+    held = {(r["id"], r["type"], r["recipient"]) for r in (previous or {}).get("recipients", [])}
+    return [r for r in new.get("recipients", []) if (r["id"], r["type"], r["recipient"]) not in held]
+
+
+def decide_key_set(keys_bytes, sig_bytes, previous, anchors, now, validator, fetched_from=None,
+                   after_rollback=None):
     """What a reader decides about a served key set (records.md § Key sets): (outcome, set),
     the set being the parsed key set when it is valid, else None.
 
     `previous` is the set the reader holds, or None; `anchors` its pinned and approved keys.
+    `after_rollback(new, anchors)`, when given, runs after step 2 and returns (an outcome that
+    stops here, or None; the anchors to go on with): the DNS record's check.
     """
     if key_set_problem(keys_bytes, validator, now, fetched_from) is not None:  # 1. Parse
         return "bad_key_set", None
@@ -560,10 +602,17 @@ def decide_key_set(keys_bytes, sig_bytes, previous, anchors, now, validator, fet
         revoked_bytes = {key_bytes(k["public_key"]): k["id"] for k in previous["keys"] if k.get("revoked_at")}
         if any(revoked_bytes.get(key_bytes(k["public_key"]), k["id"]) != k["id"] for k in new["keys"]):
             return "key_set_rollback", new
+        if recipient_rollback(new, previous):
+            return "key_set_rollback", new
+    if after_rollback is not None:  # records.md § Key sets in DNS, between steps 2 and 3
+        stop, anchors = after_rollback(new, anchors)
+        if stop is not None:
+            return stop, new
     trust = Trust([a for a in anchors if a["publisher"] == publisher],
                   {publisher: previous} if previous is not None else {})
     added = [k for k in new["keys"]
              if (k["alg"], key_bytes(k["public_key"])) not in set(trust.sources(publisher, k["id"]))]
+    added += new_recipients(new, previous)
     endorsed = False
     if sig_bytes is not None:  # 3. Endorsement: every failure is bad_endorsement
         sig = parse_signature_file(sig_bytes)
@@ -644,6 +693,112 @@ def check_key_sets(directory, problems, codes):
         got, _ = decide_key_set(keys_bytes, sig_bytes, case["previous"], case["pins"], now, validator)
         if got != case["expect"]:
             problems.append(f"{where}: expected {case['expect']}, the re-check gives {got}")
+    return len(cases)
+
+
+def parse_dns_record(txt):
+    """A publisher's _legible-records record from its TXT records, each a list of strings
+    (records.md § Key sets in DNS): ("none", None), ("bad_dns_record", None) or
+    ("found", {"fp": [...], "keys": url or None})."""
+    joiner = " " if "dns-strings-spaced" in MUTATIONS else ""
+    found = []
+    for strings in txt:
+        pairs = [p.strip() for p in joiner.join(strings).split(";")]
+        if pairs and pairs[-1] == "":
+            pairs = pairs[:-1]
+        if pairs and re.sub(r"\s*=\s*", "=", pairs[0]) == "v=lr1":
+            found.append(pairs[1:])
+    if not found:
+        return "none", None
+    if len(found) > 1:
+        return "bad_dns_record", None
+    fps, keys = [], []
+    for pair in found[0]:
+        if "=" not in pair:
+            return "bad_dns_record", None
+        name, value = (part.strip() for part in pair.split("=", 1))
+        if name == "fp":
+            if not re.fullmatch(r"sha256:[A-Za-z0-9_-]{43}", value) or unb64url(value[7:], 32) is None:
+                return "bad_dns_record", None
+            fps.append(value)
+        elif name == "keys":
+            keys.append(value)
+    if not fps or len(keys) > 1:
+        return "bad_dns_record", None
+    if keys:
+        url = keys[0]
+        authority = url[len("https://"):].split("/", 1)[0] if url.startswith("https://") else ""
+        if not url.startswith("https://") or "@" in authority or not url.split("?")[0].endswith("/keys.json"):
+            return "bad_dns_record", None
+    return "found", {"fp": fps, "keys": keys[0] if keys else None}
+
+
+def dns_fingerprint(public):
+    return "sha256:" + base64.urlsafe_b64encode(hashlib.sha256(public).digest()).rstrip(b"=").decode()
+
+
+def dns_check(record, sig_bytes, keys_bytes, previous):
+    """The DNS record's check, between steps 2 and 3 of § Key sets: a function for
+    decide_key_set's after_rollback."""
+    def check(new, anchors):
+        if "dns-no-check" not in MUTATIONS:
+            sig = parse_signature_file(sig_bytes) if sig_bytes is not None else None
+            entry = next((k for k in new["keys"] if sig and k["id"] == sig["key"]), None)
+            if (sig is None or entry is None or sig["publisher"] != new["publisher"]
+                    or entry["alg"] != "ml-dsa-65" or sig["alg"] != "ml-dsa-65"
+                    or entry.get("revoked_at")
+                    or dns_fingerprint(key_bytes(entry["public_key"])) not in record["fp"]):
+                return "dns_mismatch", anchors
+            signature = unb64url(sig["signature"], ALGS["ml-dsa-65"][1])
+            if signature is None or not verifies("ml-dsa-65", key_bytes(entry["public_key"]), signature,
+                                                 "keys", keys_bytes):
+                return "dns_mismatch", anchors
+        first_contact = previous is None and not any(a["publisher"] == new["publisher"] for a in anchors)
+        if first_contact or "dns-anchor-always" in MUTATIONS:
+            anchors = list(anchors) + [
+                {"publisher": new["publisher"], "id": k["id"], "alg": k["alg"], "public_key": k["public_key"]}
+                for k in new["keys"]
+                if k["alg"] == "ml-dsa-65" and dns_fingerprint(key_bytes(k["public_key"])) in record["fp"]]
+        return None, anchors
+    return check
+
+
+def check_dns(directory, problems, codes):
+    if not directory.is_dir():
+        problems.append(f"{directory.name}: missing")
+        return 0
+    validator = keys_validator()
+    cases = sorted(p for p in directory.iterdir() if p.is_dir())
+    for case_dir in cases:
+        where = f"dns/{case_dir.name}"
+        try:
+            case = json.loads((case_dir / "case.json").read_text())
+            keys_bytes = (case_dir / "keys.json").read_bytes()
+        except (OSError, ValueError) as err:
+            problems.append(f"{where}: needs a case.json that parses, and keys.json: {err}")
+            continue
+        if case.get("name") != case_dir.name:
+            problems.append(f"{where}: name must be the directory's")
+        expect = case["expect"]
+        if expect["record"] not in ("none", "found") and expect["record"] not in codes:
+            problems.append(f"{where}: unknown expectation {expect['record']!r}")
+            continue
+        if expect.get("key_set", "accepted") != "accepted" and expect["key_set"] not in codes:
+            problems.append(f"{where}: unknown expectation {expect['key_set']!r}")
+            continue
+        sig_path = case_dir / "keys.sig"
+        sig_bytes = sig_path.read_bytes() if sig_path.exists() else None
+        kind, record = parse_dns_record(case["txt"])
+        got = {"record": kind}
+        if kind != "bad_dns_record":
+            got["location"] = (record and record["keys"]) or \
+                f"https://{case['domain']}/.well-known/legible-records/keys.json"
+            after = dns_check(record, sig_bytes, keys_bytes, case["previous"]) if record else None
+            got["key_set"], _ = decide_key_set(keys_bytes, sig_bytes, case["previous"], case["pins"],
+                                               instant(case.get("now", DEFAULT_NOW)), validator,
+                                               fetched_from=case["domain"], after_rollback=after)
+        if got != expect:
+            problems.append(f"{where}: expected {expect}, the re-check gives {got}")
     return len(cases)
 
 
@@ -1535,6 +1690,7 @@ def main():
     count += check_record_signatures(ROOT / "vectors" / "record-signatures.json", problems, codes)
     count += check_messages(ROOT / "vectors" / "messages.json", problems, codes | message_codes)
     count += check_key_sets(ROOT / "vectors" / "key-sets", problems, codes)
+    count += check_dns(ROOT / "vectors" / "dns", problems, codes)
     count += check_bundles(ROOT / "vectors" / "bundles", problems, codes)
     count += check_feeds(ROOT / "vectors" / "feeds", problems, codes)
     for p in problems:

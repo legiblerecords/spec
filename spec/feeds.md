@@ -254,4 +254,4 @@ A reader of a bundle, a feed or a key set returns one of these codes when it ref
 | `key_set_rollback` | A key set is older than the held one, drops a held key or recipient, or clears one's retired or revoked date. |
 | `bad_key_set` | A key set doesn't parse or validate, repeats a key id or a public key, has a `public_key` that isn't canonical, has an `updated_at` more than 24 hours after the reader's clock, or names a publisher other than the domain it was fetched for. Also repeated or malformed recipients. |
 | `bad_dns_record` | More than one `_legible-records` TXT record starting `v=lr1`, or one that doesn't parse ([records.md § Key sets in DNS](records.md#key-sets-in-dns)). |
-| `dns_mismatch` | A publisher's DNS record names fingerprints, and its key set isn't endorsed by a current `ml-dsa-65` key with one of them. |
+| `dns_mismatch` | A publisher's DNS record names fingerprints, and its key set isn't endorsed by an `ml-dsa-65` key it lists, not revoked, with one of them. |
